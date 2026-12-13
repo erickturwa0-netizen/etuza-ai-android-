@@ -74,7 +74,7 @@ jobs:
         run: |
           for attempt in 1 2 3 4 5; do
             echo "APK build attempt $attempt of 5"
-            if flutter build apk --release --split-per-abi; then
+            if flutter build apk --release --target-platform android-arm,android-arm64,android-x64; then
               exit 0
             fi
             if [ "$attempt" -lt 5 ]; then
@@ -87,7 +87,7 @@ jobs:
           exit 1
       - uses: actions/upload-artifact@v4
         with:
-          name: etuza-ai-android-apks
+          name: etuza-ai-universal-apk
           path: build/app/outputs/flutter-apk/*.apk
           if-no-files-found: error
       - name: Publish GitHub Release
