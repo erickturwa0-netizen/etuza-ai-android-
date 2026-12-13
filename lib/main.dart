@@ -1,3 +1,5 @@
+// ignore_for_file: deprecated_member_use, prefer_conditional_assignment
+
 import 'dart:convert';
 import 'dart:ffi' hide Size;
 import 'dart:isolate';
