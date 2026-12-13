@@ -3,8 +3,8 @@ import 'package:url_launcher/url_launcher.dart';
 import 'update_service.dart';
 
 class EtuzaUpdateDialog {
-  static Future<void> show(BuildContext context, EtuzaUpdateInfo update) {
-    return showDialog<void>(
+  static Future<void> show(BuildContext context, EtuzaUpdateInfo update) async {
+    await showDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (_) => _RequiredUpdateDialog(update: update),
@@ -111,11 +111,16 @@ class _EtuzaProfilePageState extends State<EtuzaProfilePage> {
   @override
   void initState() {
     super.initState();
-    EtuzaUpdateService.checkLatest().then((info) {
+    _loadVersion();
+  }
+
+  Future<void> _loadVersion() async {
+    try {
+      final info = await EtuzaUpdateService.checkLatest();
       if (mounted) setState(() => version = info?.currentVersion ?? 'Unknown');
-    }).catchError((_) {
+    } catch (_) {
       if (mounted) setState(() => version = 'Unknown');
-    });
+    }
   }
 
   Future<void> checkUpdate() async {
