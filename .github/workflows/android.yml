@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['lib/**', 'rust/**', 'android/**', 'pubspec.yaml', '.github/workflows/android.yml']
+    paths: ['lib/**', 'rust/**', 'android/**', 'pubspec.yaml', 'scripts/**', '.github/workflows/android.yml']
 permissions:
   contents: write
 jobs:
@@ -74,7 +74,7 @@ jobs:
         run: |
           for attempt in 1 2 3 4 5; do
             echo "APK build attempt $attempt of 5"
-            if flutter build apk --release --target-platform android-arm,android-arm64,android-x64; then
+            if flutter build apk --release --build-name=1.0.${{ github.run_number }} --build-number=${{ github.run_number }} --target-platform android-arm,android-arm64,android-x64; then
               exit 0
             fi
             if [ "$attempt" -lt 5 ]; then
@@ -85,6 +85,18 @@ jobs:
           done
           echo "APK build failed after 5 attempts."
           exit 1
+      - name: Create Delta Patch from previous release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          BASE_URL="$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" https://api.github.com/repos/${{ github.repository }}/releases/latest | jq -r '.assets[]? | select(.name=="app-release.apk") | .browser_download_url' | head -n1)"
+          if [ -n "$BASE_URL" ] && [ "$BASE_URL" != "null" ]; then
+            curl -fL "$BASE_URL" -o /tmp/etuza-ai-base.apk
+            python3 scripts/create_delta.py --base /tmp/etuza-ai-base.apk --target "$APK" --output build/app/outputs/flutter-apk/app-release-delta.etp
+          else
+            echo "No previous APK release found; skipping delta patch."
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: etuza-ai-universal-apk
