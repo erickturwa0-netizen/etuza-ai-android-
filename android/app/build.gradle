@@ -1,0 +1,18 @@
+plugins {
+    id "com.android.application"
+    id "org.jetbrains.kotlin.android"
+    id "dev.flutter.flutter-gradle-plugin"
+}
+android {
+    namespace "com.etuza.ai"
+    compileSdk flutter.compileSdkVersion
+    ndkVersion flutter.ndkVersion
+    defaultConfig {
+        applicationId "com.etuza.ai"
+        minSdk 23
+        targetSdk flutter.targetSdkVersion
+        versionCode 1
+        versionName "1.0.0"
+    }
+}
+flutter { source "../.." }
