@@ -1,7 +1,7 @@
 name: etuza_ai
 description: ETUZA AI Android chat application
 publish_to: 'none'
-version: 1.0.1+2
+version: 1.0.18+18
 environment:
   sdk: '>=3.4.0 <4.0.0'
 dependencies:
@@ -9,6 +9,10 @@ dependencies:
     sdk: flutter
   supabase_flutter: 2.9.1
   ffi: 2.1.4
+  crypto: ^3.0.6
+  package_info_plus: ^8.3.0
+  path_provider: ^2.1.5
+  url_launcher: ^6.3.2
 dev_dependencies:
   flutter_test:
     sdk: flutter
