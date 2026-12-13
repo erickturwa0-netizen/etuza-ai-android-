@@ -127,7 +127,7 @@ class EtuzaUpdateService {
         final data = ZLibDecoder().convert(base64Decode(op[1] as String));
         output.add(data); written += data.length;
       } else { throw const FormatException('Delta operation haitambuliki.'); }
-      onProgress(targetSize > 0 ? (written * 100 / targetSize).floor().clamp(0, 100) : 0);
+      onProgress(targetSize > 0 ? (written * 100 / targetSize).floor().clamp(0, 100).toInt() : 0);
     }
     final result = output.takeBytes();
     if (result.length != targetSize || !_sameBytes(sha256.convert(result).bytes, expectedTargetHash)) throw const FormatException('Uhakiki wa APK mpya umeshindwa.');
