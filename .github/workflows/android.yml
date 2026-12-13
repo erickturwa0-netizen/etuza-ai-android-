@@ -22,6 +22,8 @@ jobs:
         with:
           targets: aarch64-linux-android, armv7-linux-androideabi, x86_64-linux-android
       - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools,platforms;android-35,build-tools;35.0.0'
       - run: yes | sdkmanager --licenses
       - name: Generate standard Flutter Android wrapper files
         run: |
