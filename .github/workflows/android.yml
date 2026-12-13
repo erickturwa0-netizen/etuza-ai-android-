@@ -60,7 +60,31 @@ jobs:
         run: cargo ndk -t armeabi-v7a -t arm64-v8a -t x86_64 -o ../../android/app/src/main/jniLibs build --release
       - run: flutter pub get
       - run: flutter analyze
-      - run: flutter build apk --release --split-per-abi
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+      - name: Build APK with Maven Central rate-limit retry
+        shell: bash
+        run: |
+          for attempt in 1 2 3 4 5; do
+            echo "APK build attempt $attempt of 5"
+            if flutter build apk --release --split-per-abi; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 5 ]; then
+              delay=$((attempt * 30))
+              echo "Gradle dependency download failed; waiting ${delay}s before retry."
+              sleep "$delay"
+            fi
+          done
+          echo "APK build failed after 5 attempts."
+          exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: etuza-ai-android-apks
