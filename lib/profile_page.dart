@@ -1,3 +1,5 @@
+// ignore_for_file: deprecated_member_use
+
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'update_service.dart';
@@ -32,7 +34,9 @@ class _RequiredUpdateDialogState extends State<_RequiredUpdateDialog> {
       final launched = await EtuzaUpdateService.installLatest(
         widget.update,
         onProgress: (nextStage, value) {
-          if (mounted) setState(() { stage = nextStage; percent = value; });
+          if (mounted) {
+            setState(() { stage = nextStage; percent = value; });
+          }
         },
       );
       if (!launched && mounted) {
@@ -42,11 +46,13 @@ class _RequiredUpdateDialogState extends State<_RequiredUpdateDialog> {
         });
       }
     } catch (e) {
-      if (mounted) setState(() {
-        installing = false;
-        error = 'Update imeshindikana: $e';
-        stage = 'Tafadhali jaribu tena.';
-      });
+      if (mounted) {
+        setState(() {
+          installing = false;
+          error = 'Update imeshindikana: $e';
+          stage = 'Tafadhali jaribu tena.';
+        });
+      }
     }
   }
 
@@ -117,9 +123,13 @@ class _EtuzaProfilePageState extends State<EtuzaProfilePage> {
   Future<void> _loadVersion() async {
     try {
       final info = await EtuzaUpdateService.checkLatest();
-      if (mounted) setState(() => version = info?.currentVersion ?? 'Unknown');
+      if (mounted) {
+        setState(() => version = info?.currentVersion ?? 'Unknown');
+      }
     } catch (_) {
-      if (mounted) setState(() => version = 'Unknown');
+      if (mounted) {
+        setState(() => version = 'Unknown');
+      }
     }
   }
 
@@ -136,9 +146,13 @@ class _EtuzaProfilePageState extends State<EtuzaProfilePage> {
         await EtuzaUpdateDialog.show(context, update);
       }
     } catch (e) {
-      if (mounted) setState(() => message = 'Imeshindikana kuangalia update: $e');
+      if (mounted) {
+        setState(() => message = 'Imeshindikana kuangalia update: $e');
+      }
     } finally {
-      if (mounted) setState(() => checking = false);
+      if (mounted) {
+        setState(() => checking = false);
+      }
     }
   }
 
