@@ -38,7 +38,7 @@ class EtuzaUpdateService {
       request.headers.set(HttpHeaders.acceptHeader, 'application/vnd.github+json');
       request.headers.set(HttpHeaders.userAgentHeader, 'ETUZA-AI-Android');
       final response = await request.close();
-      if (response.statusCode != 200) throw HttpException('GitHub release check failed (\${response.statusCode})');
+      if (response.statusCode != 200) throw HttpException('GitHub release check failed (${response.statusCode})');
       final data = jsonDecode(await response.transform(utf8.decoder).join()) as Map<String, dynamic>;
       final assets = (data['assets'] as List? ?? const []).whereType<Map<String, dynamic>>().toList();
       String? assetUrl(String name) {
@@ -59,10 +59,10 @@ class EtuzaUpdateService {
     } finally { client.close(force: true); }
   }
 
-  static Future<void> installLatest(EtuzaUpdateInfo update, {required void Function(String stage, int percent) onProgress}) async {
+  static Future<bool> installLatest(EtuzaUpdateInfo update, {required void Function(String stage, int percent) onProgress}) async {
     final temp = await getTemporaryDirectory();
-    final patchFile = File('\${temp.path}/etuza-update.etp');
-    final apkFile = File('\${temp.path}/etuza-update.apk');
+    final patchFile = File('${temp.path}/etuza-update.etp');
+    final apkFile = File('${temp.path}/etuza-update.apk');
     var installedFromPatch = false;
     if (update.deltaUrl != null) {
       try {
@@ -78,7 +78,7 @@ class EtuzaUpdateService {
     }
     if (!installedFromPatch) await _download(update.apkUrl, apkFile, (p) => onProgress('Inapakua APK kamili', p));
     onProgress('Inafungua kisakinishi cha Android', 100);
-    await _channel.invokeMethod<void>('installApk', {'path': apkFile.path});
+    return (await _channel.invokeMethod<bool>('installApk', {'path': apkFile.path})) ?? false;
   }
 
   static Future<void> _download(String url, File destination, void Function(int) onProgress) async {
@@ -87,7 +87,7 @@ class EtuzaUpdateService {
       final request = await client.getUrl(Uri.parse(url));
       request.headers.set(HttpHeaders.userAgentHeader, 'ETUZA-AI-Android');
       final response = await request.close();
-      if (response.statusCode != 200) throw HttpException('Download failed (\${response.statusCode})');
+      if (response.statusCode != 200) throw HttpException('Download failed (${response.statusCode})');
       final total = response.contentLength;
       var received = 0;
       final sink = destination.openWrite();
@@ -95,7 +95,7 @@ class EtuzaUpdateService {
         await for (final chunk in response) {
           sink.add(chunk);
           received += chunk.length;
-          onProgress(total > 0 ? (received * 100 / total).floor().clamp(0, 100) : 0);
+          onProgress(total > 0 ? (received * 100 / total).floor().clamp(0, 100).toInt() : 0);
         }
       } finally { await sink.close(); }
       if (received == 0) throw const FormatException('APK/patch tupu.');
