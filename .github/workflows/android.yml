@@ -23,6 +23,14 @@ jobs:
           targets: aarch64-linux-android, armv7-linux-androideabi, x86_64-linux-android
       - uses: android-actions/setup-android@v3
       - run: yes | sdkmanager --licenses
+      - name: Generate standard Flutter Android wrapper files
+        run: |
+          flutter create --platforms=android --org com.etuza /tmp/etuza-template
+          mkdir -p android/gradle
+          cp -a /tmp/etuza-template/android/gradle/wrapper android/gradle/
+          cp /tmp/etuza-template/android/gradlew android/gradlew
+          cp /tmp/etuza-template/android/gradlew.bat android/gradlew.bat
+          chmod +x android/gradlew
       - run: cargo install cargo-ndk --locked
       - name: Build Rust native libraries
         working-directory: rust/etuza_ai_core
