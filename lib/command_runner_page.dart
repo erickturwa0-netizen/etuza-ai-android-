@@ -67,6 +67,7 @@ class _CommandRunnerPageState extends State<CommandRunnerPage> {
       request.headers.set(HttpHeaders.authorizationHeader, 'Bearer ${session.accessToken}');
       request.headers.contentType = ContentType.json;
       request.add(utf8.encode(jsonEncode({
+        'agentAction': 'command_run',
         'command': command,
         'confirmed': true,
         'allowNetwork': _allowNetwork,
