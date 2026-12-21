@@ -60,7 +60,7 @@ class _WhatsAppGroupAgentPageState extends State<WhatsAppGroupAgentPage>
     _heartbeatTimer?.cancel();
     _socketSubscription?.cancel();
     try {
-      _socket?.close(WebSocket.normalClosure, 'ETUZA page closed');
+      _socket?.close(WebSocketStatus.normalClosure, 'ETUZA page closed');
     } catch (_) {}
     _email.dispose();
     _password.dispose();
@@ -154,7 +154,7 @@ class _WhatsAppGroupAgentPageState extends State<WhatsAppGroupAgentPage>
         headers: {'Authorization': 'Bearer ' + token},
       ).timeout(const Duration(seconds: 25));
       if (!mounted || !_wantsConnection) {
-        await socket.close(WebSocket.normalClosure, 'Connection cancelled');
+        await socket.close(WebSocketStatus.normalClosure, 'Connection cancelled');
         return;
       }
       _socket = socket;
@@ -376,7 +376,7 @@ class _WhatsAppGroupAgentPageState extends State<WhatsAppGroupAgentPage>
     _send({'type': 'disconnect'});
     await Future.delayed(const Duration(milliseconds: 250));
     try {
-      await _socket?.close(WebSocket.normalClosure, 'User stopped session');
+      await _socket?.close(WebSocketStatus.normalClosure, 'User stopped session');
     } catch (_) {}
     if (!mounted) return;
     setState(() {
@@ -401,7 +401,7 @@ class _WhatsAppGroupAgentPageState extends State<WhatsAppGroupAgentPage>
     _send({'type': 'unlink', 'confirmed': true});
     await Future.delayed(const Duration(milliseconds: 400));
     try {
-      await _socket?.close(WebSocket.normalClosure, 'Owner unlinked device');
+      await _socket?.close(WebSocketStatus.normalClosure, 'Owner unlinked device');
     } catch (_) {}
     if (mounted) {
       setState(() {
