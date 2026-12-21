@@ -1,0 +1,28 @@
+name: WhatsApp Group Agent Tests
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'server/whatsapp-agent/**'
+      - '.github/workflows/whatsapp-agent-tests.yml'
+  push:
+    branches: [feature/whatsapp-group-agent-foundation]
+    paths:
+      - 'server/whatsapp-agent/**'
+      - '.github/workflows/whatsapp-agent-tests.yml'
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: server/whatsapp-agent/package.json
+      - name: Install dependencies
+        working-directory: server/whatsapp-agent
+        run: npm install
+      - name: Run policy, privacy and LangGraph tests
+        working-directory: server/whatsapp-agent
+        run: npm test

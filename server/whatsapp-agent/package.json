@@ -1,0 +1,15 @@
+{
+  "name": "@etuza/whatsapp-group-agent",
+  "private": true,
+  "version": "0.2.0",
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@langchain/langgraph": "^1.0.0"
+  }
+}
