@@ -106,6 +106,7 @@ class _SubagentsCatalogPageState extends State<SubagentsCatalogPage> {
   final http = HttpClient();
   String category = 'All';
   bool authorized = false, running = false;
+  final Set<String> selectedAgentIds = <String>{};
   String? error;
   Map<String, dynamic>? runResult;
 
@@ -116,6 +117,7 @@ class _SubagentsCatalogPageState extends State<SubagentsCatalogPage> {
   }
 
   Future<void> _run() async {
+    if (selectedAgentIds.length > 5) return;
     if (task.text.trim().length < 5) {
       setState(() => error = 'Andika kazi yenye maelezo zaidi.');
       return;
@@ -132,6 +134,7 @@ class _SubagentsCatalogPageState extends State<SubagentsCatalogPage> {
         'task': task.text.trim(),
         'targetScope': scope.text.trim(),
         'authorized': authorized,
+        'agentIds': selectedAgentIds.toList(),
       })));
       final response = await request.close().timeout(const Duration(seconds: 65));
       final raw = await response.transform(utf8.decoder).join();
@@ -163,7 +166,8 @@ class _SubagentsCatalogPageState extends State<SubagentsCatalogPage> {
         const SizedBox(height: 6),
         Text('${etuzaSubagents.length} specialist roles • ${etuzaSupervisorRoles.length} supervisor roles', style: const TextStyle(color: Colors.white70)),
         const SizedBox(height: 6),
-        const Text('Main Supervisor huchagua specialists na LangGraph huziendesha sambamba kwa kutumia modeli ya ETUZA AI.', style: TextStyle(fontSize: 12, color: Colors.white70)),
+        const Text('Main Supervisor huchagua specialists na LangGraph huziendesha sambamba kwa kutumia modeli ya ETUZA AI. Chagua hadi agents 5 hapa chini, au acha bila kuchagua ili mfumo uchague wenyewe.', style: TextStyle(fontSize: 12, color: Colors.white70)),
+        Text('Agents ulizochagua: ${selectedAgentIds.length}/5', style: const TextStyle(fontSize:12,color:Colors.white70)),
         const SizedBox(height: 12),
         TextField(controller: task, minLines: 3, maxLines: 6, decoration: const InputDecoration(labelText: 'Kazi ya kufanya', hintText: 'Eleza kazi unayotaka agents zishughulikie...', border: OutlineInputBorder())),
         const SizedBox(height: 8),
@@ -209,7 +213,18 @@ class _SubagentsCatalogPageState extends State<SubagentsCatalogPage> {
         title: Text(agent.name),
         subtitle: Text('${agent.group}\n${agent.description}', maxLines: 3, overflow: TextOverflow.ellipsis),
         isThreeLine: true,
-        trailing: const Icon(Icons.hub_outlined, size: 16),
+        trailing: Checkbox(
+          value: selectedAgentIds.contains(agent.id),
+          onChanged: (checked) {
+            if (checked == true && selectedAgentIds.length >= 5) {
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Unaweza kuchagua hadi subagents 5 kwa kazi moja.')));
+              return;
+            }
+            setState(() {
+              if (checked == true) { selectedAgentIds.add(agent.id); } else { selectedAgentIds.remove(agent.id); }
+            });
+          },
+        ),
       ))),
       if (visible.isEmpty) const Padding(padding: EdgeInsets.all(20), child: Text('Hakuna subagent aliyepatikana.')),
       const Divider(height: 28),
