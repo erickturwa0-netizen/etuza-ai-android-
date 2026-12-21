@@ -346,7 +346,7 @@ class _AgentToolsPageState extends State<AgentToolsPage> {
       selectedToolkit = _toolkitSlug(tool);
       selectedSchema = rawSchema == null
           ? 'Input schema inahitaji kupakiwa...'
-          : const JsonEncoder.withIndent('  ').convert(rawSchema);
+          : _schema(tool);
       argumentsController.text = '{}';
       executionOutput = null;
     });
