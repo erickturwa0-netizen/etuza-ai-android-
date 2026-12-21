@@ -243,6 +243,13 @@ class _AgentToolsPageState extends State<AgentToolsPage> {
     }
   }
 
+  void _searchPreset(String query) {
+    queryController.text = query;
+    queryController.selection =
+        TextSelection.collapsed(offset: query.length);
+    _search();
+  }
+
   Future<void> _connectToolkit(String toolkit) async {
     final value = toolkit.trim().toLowerCase();
     final id = sessionId;
@@ -387,7 +394,7 @@ class _AgentToolsPageState extends State<AgentToolsPage> {
                   SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'Tafuta tools kwa maelezo ya kazi. Katalogi ina zaidi ya integrations 1,500; ETUZA hupakua zana zinazohitajika tu.',
+                      'Tafuta tools kwa maelezo ya kazi. Katalogi ina zaidi ya 2,000 app integrations na maelfu ya actions; ETUZA hupakua zana zinazohitajika tu.',
                       style: TextStyle(
                           fontSize: 12, height: 1.4, color: Colors.white70),
                     ),
@@ -435,20 +442,41 @@ class _AgentToolsPageState extends State<AgentToolsPage> {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
-            child: Row(
+            child: Wrap(
+              spacing: 7,
+              runSpacing: 7,
               children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: connecting || creatingSession || id == null
-                        ? null
-                        : () => _connectToolkit(
-                              widget.initialToolkit ?? 'telegram',
-                            ),
-                    icon: const Icon(Icons.send_outlined),
-                    label: Text(connecting
-                        ? 'Inaunganisha...'
-                        : 'Unganisha Telegram Bot'),
-                  ),
+                ActionChip(
+                  avatar: const Icon(Icons.travel_explore, size: 17),
+                  label: const Text('Website Search'),
+                  onPressed: creatingSession
+                      ? null
+                      : () => _searchPreset(
+                            'Search the public web for the latest information about the user query. Return relevant pages with title, URL, snippets and dates. Prefer SERPER_SEARCH_WEB or FIRECRAWL_SEARCH.'),
+                ),
+                ActionChip(
+                  avatar: const Icon(Icons.newspaper_outlined, size: 17),
+                  label: const Text('News Search'),
+                  onPressed: creatingSession
+                      ? null
+                      : () => _searchPreset(
+                            'Search recent news articles for the user query. Return headlines, sources, publication dates and URLs. Prefer SERPER_SEARCH_NEWS.'),
+                ),
+                ActionChip(
+                  avatar: const Icon(Icons.language, size: 17),
+                  label: const Text('Scrape Website'),
+                  onPressed: creatingSession
+                      ? null
+                      : () => _searchPreset(
+                            'Find tools to scrape a public website URL and extract readable content, metadata and links. Prefer FIRECRAWL_SCRAPE.'),
+                ),
+                ActionChip(
+                  avatar: const Icon(Icons.manage_search, size: 17),
+                  label: const Text('Deep Research'),
+                  onPressed: creatingSession
+                      ? null
+                      : () => _searchPreset(
+                            'Find web research tools that can search, retrieve webpage contents and produce cited research results. Prefer EXA_SEARCH and EXA_GET_CONTENTS_ACTION.'),
                 ),
               ],
             ),
