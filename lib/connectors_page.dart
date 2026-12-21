@@ -92,7 +92,7 @@ class ConnectorsPage extends StatelessWidget {
             onTap: () => Navigator.of(context).push(MaterialPageRoute(
               builder: (_) => const AgentToolsPage(
                 initialQuery:
-                    'Search the public web for the latest information and return relevant results with titles, URLs, snippets and dates. Prefer SERPER_SEARCH_WEB or FIRECRAWL_SEARCH. Also find news search and webpage scraping tools.',
+                    'Search the public web for the latest information and return relevant results with titles, URLs, snippets and dates. Discover a suitable available search provider such as Exa, Tavily, Firecrawl or SerpAPI. Also find news search and webpage scraping tools.',
               ),
             )),
           ),
