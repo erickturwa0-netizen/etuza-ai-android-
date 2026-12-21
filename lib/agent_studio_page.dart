@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'subagents_catalog.dart';
 import 'command_runner_page.dart';
+import 'image_recognition_page.dart';
+import 'network_lab_page.dart';
 
 const _agentEndpoint = 'https://etuza-tunnel-plus-web-etuzakis-projects.vercel.app/api/ai-chat';
 
@@ -407,14 +409,14 @@ class _AgentStudioPageState extends State<AgentStudioPage> {
       ))),
     );
 
-    return DefaultTabController(length:5,child:Scaffold(
+    return DefaultTabController(length:7,child:Scaffold(
       appBar:AppBar(title:const Text('ETUZA Agent Studio'),actions:[IconButton(onPressed:_busy?null:_load,icon:const Icon(Icons.refresh))],
-        bottom:const TabBar(isScrollable:true,tabs:[Tab(icon:Icon(Icons.auto_awesome_outlined),text:'Skills'),Tab(icon:Icon(Icons.extension_outlined),text:'Connectors'),Tab(icon:Icon(Icons.psychology_outlined),text:'Agent'),Tab(icon:Icon(Icons.hub_outlined),text:'Subagents'),Tab(icon:Icon(Icons.terminal),text:'Terminal')])),
+        bottom:const TabBar(isScrollable:true,tabs:[Tab(icon:Icon(Icons.auto_awesome_outlined),text:'Skills'),Tab(icon:Icon(Icons.extension_outlined),text:'Connectors'),Tab(icon:Icon(Icons.psychology_outlined),text:'Agent'),Tab(icon:Icon(Icons.hub_outlined),text:'Subagents'),Tab(icon:Icon(Icons.terminal),text:'Terminal'),Tab(icon:Icon(Icons.document_scanner_outlined),text:'Image AI'),Tab(icon:Icon(Icons.network_check),text:'Network Lab')])),
       body:Column(children:[
         if(_busy)const LinearProgressIndicator(minHeight:2),
         if(_error!=null)Container(width:double.infinity,color:const Color(0xFF3B241D),padding:const EdgeInsets.all(8),child:Text(_error!,style:const TextStyle(color:Colors.orangeAccent,fontSize:12))),
         if(_notice!=null)Container(width:double.infinity,color:const Color(0xFF173329),padding:const EdgeInsets.all(8),child:Text(_notice!,style:const TextStyle(color:Colors.greenAccent,fontSize:12))),
-        Expanded(child:TabBarView(children:[_skills(),_connectors(),_agentSettings(),const SubagentsCatalogPage(),CommandRunnerPage(endpoint:_agentEndpoint)])),
+        Expanded(child:TabBarView(children:[_skills(),_connectors(),_agentSettings(),const SubagentsCatalogPage(),CommandRunnerPage(endpoint:_agentEndpoint),const ImageRecognitionPage(),const NetworkLabPage()])),
       ]),
     ));
   }

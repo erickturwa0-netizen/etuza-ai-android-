@@ -25,6 +25,7 @@ import 'download_manager_page.dart';
 const supabaseUrl = 'https://vfdiuratrukfsubwldaq.supabase.co';
 const supabaseKey = 'sb_publishable_t_cOZ0Z0Z9QlIRQF-2YaLA_xJvLHxc8';
 const aiGateway = 'https://etuza-tunnel-plus-web-etuzakis-projects.vercel.app/api/ai-chat';
+const messagingGateway = 'https://etuza-tunnel-plus-web-etuzakis-projects.vercel.app/api/telegram-auth';
 
 typedef NativeChat = Pointer<Utf8> Function(Pointer<Utf8>, Pointer<Utf8>, Pointer<Utf8>, Pointer<Utf8>);
 typedef DartChat = Pointer<Utf8> Function(Pointer<Utf8>, Pointer<Utf8>, Pointer<Utf8>, Pointer<Utf8>);
@@ -67,9 +68,10 @@ class EtuzaAiApp extends StatelessWidget {
 }
 
 class ChatMessage {
-  ChatMessage(this.text, this.fromUser);
+  ChatMessage(this.text, this.fromUser, {this.actions = const []});
   final String text;
   final bool fromUser;
+  final List<Map<String, dynamic>> actions;
 }
 
 class _ChatAttachment {
@@ -310,10 +312,208 @@ $domSnapshot
     return Map<String, dynamic>.from(decoded);
   }
 
+  bool _isMessagingIntent(String prompt) {
+    return RegExp(
+      r'whatsapp|telegram|inbox|mazungumzo|ujumbe|message|chat|group|kundi|channel|profile picture|profile photo|picha ya profile|jina la (akaunti|account|group|kundi)|username|status|about|ongeza mwanachama|ondoa mwanachama|futa ujumbe|tuma ujumbe|soma ujumbe|badili jina',
+      caseSensitive: false,
+    ).hasMatch(prompt);
+  }
+
+  String _recentConversationContext() {
+    final recent = messages.length > 32
+        ? messages.sublist(messages.length - 32)
+        : messages;
+    final buffer = StringBuffer();
+    for (final item in recent) {
+      final role = item.fromUser ? 'USER' : 'ETUZA AI';
+      var value = item.text.trim();
+      if (value.length > 2200) value = value.substring(0, 2200);
+      if (value.isNotEmpty) buffer.writeln(role + ': ' + value);
+      if (buffer.length >= 46000) break;
+    }
+    final result = buffer.toString();
+    return result.length > 48000 ? result.substring(result.length - 48000) : result;
+  }
+
+  Future<Map<String, dynamic>> _planMessaging(
+    String token,
+    String prompt,
+    String context,
+  ) async {
+    final request = await attachmentHttp.postUrl(Uri.parse(aiGateway));
+    request.headers.set(HttpHeaders.authorizationHeader, 'Bearer ' + token);
+    request.headers.contentType = ContentType.json;
+    request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+    request.add(utf8.encode(jsonEncode({
+      'agentAction': 'messaging_plan',
+      'prompt': prompt,
+      'conversationContext': context,
+      'model': selectedModel,
+    })));
+    final response = await request.close().timeout(const Duration(seconds: 70));
+    final raw = await response.transform(utf8.decoder).join();
+    dynamic decoded;
+    try {
+      decoded = jsonDecode(raw);
+    } catch (_) {
+      throw Exception('ETUZA Messaging Agent imerudisha jibu lisilosomeka.');
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300 ||
+        decoded is! Map || decoded['success'] != true) {
+      final error = decoded is Map ? decoded['error']?.toString() : null;
+      throw Exception(error?.isNotEmpty == true
+          ? error
+          : 'Imeshindikana kupanga kitendo cha WhatsApp/Telegram.');
+    }
+    return Map<String, dynamic>.from(decoded);
+  }
+
+  Future<Map<String, dynamic>> _executeMessagingAction(
+    String token,
+    Map<String, dynamic> action,
+  ) async {
+    final platform = action['platform']?.toString();
+    if (platform != 'whatsapp' && platform != 'telegram') {
+      throw Exception('Messaging platform haijatambulika.');
+    }
+    final operation = action['operation']?.toString() ?? '';
+    final arguments = action['arguments'] is Map
+        ? Map<String, dynamic>.from(action['arguments'] as Map)
+        : <String, dynamic>{};
+    final confirmed = action['requiresConfirmation'] == true;
+    final request = await attachmentHttp.postUrl(Uri.parse(messagingGateway));
+    request.headers.set(HttpHeaders.authorizationHeader, 'Bearer ' + token);
+    request.headers.contentType = ContentType.json;
+    request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+    request.add(utf8.encode(jsonEncode({
+      'action': platform == 'whatsapp'
+          ? 'whatsappAccountAction'
+          : 'accountAction',
+      'operation': operation,
+      'arguments': arguments,
+      'confirmed': confirmed,
+    })));
+    final response = await request.close().timeout(const Duration(seconds: 90));
+    final raw = await response.transform(utf8.decoder).join();
+    dynamic decoded;
+    try {
+      decoded = jsonDecode(raw);
+    } catch (_) {
+      throw Exception('Messaging server imerudisha jibu lisilosomeka.');
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300 ||
+        decoded is! Map || decoded['ok'] != true) {
+      final error = decoded is Map ? decoded['error']?.toString() : null;
+      throw Exception(error?.isNotEmpty == true
+          ? error
+          : 'Kitendo cha messaging hakikukamilika.');
+    }
+    return Map<String, dynamic>.from(decoded);
+  }
+
+  String _messagingResultSummary(Map<String, dynamic> result) {
+    final profile = result['profile'];
+    if (profile is Map) {
+      final values = profile.entries
+          .where((entry) => entry.value != null && entry.value.toString().isNotEmpty)
+          .map((entry) => entry.key.toString() + ': ' + entry.value.toString())
+          .take(8)
+          .join('\n');
+      return values.isEmpty ? 'Taarifa za profile zimepatikana.' : values;
+    }
+    final collection = result['chats'] ??
+        result['groups'] ??
+        result['contacts'] ??
+        result['messages'];
+    if (collection is List) {
+      final values = collection.take(12).map((item) {
+        if (item is Map) {
+          return item['title']?.toString() ??
+              item['name']?.toString() ??
+              item['text']?.toString() ??
+              item['peer']?.toString() ??
+              item['id']?.toString() ??
+              'Item';
+        }
+        return item.toString();
+      }).join('\n');
+      return 'Matokeo (' + collection.length.toString() + '):\n' + values;
+    }
+    return result['changed']?.toString() ??
+        (result['sent'] == true ? 'Ujumbe umetumwa.' : 'Kitendo kimekamilika.');
+  }
+
+  Future<void> _runPlannedAction(int messageIndex, int actionIndex) async {
+    if (messageIndex < 0 || messageIndex >= messages.length) return;
+    final message = messages[messageIndex];
+    if (actionIndex < 0 || actionIndex >= message.actions.length) return;
+    final action = message.actions[actionIndex];
+    final state = action['state']?.toString() ?? 'pending';
+    if (state == 'running' || state == 'succeeded') return;
+
+    final requiresConfirmation = action['requiresConfirmation'] == true;
+    if (requiresConfirmation) {
+      final accepted = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Thibitisha kitendo cha akaunti'),
+          content: Text(
+            'ETUZA AI inaomba kufanya: ' +
+                (action['summary']?.toString().isNotEmpty == true
+                    ? action['summary'].toString()
+                    : action['operation'].toString()) +
+                '\n\nPlatform: ' + action['platform'].toString() +
+                '\n\nKitendo hiki kitabadilisha au kutuma taarifa kupitia akaunti yako.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Ghairi'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Thibitisha na fanya'),
+            ),
+          ],
+        ),
+      );
+      if (accepted != true || !mounted) return;
+    }
+
+    final token = Supabase.instance.client.auth.currentSession?.accessToken;
+    if (token == null) {
+      setState(() {
+        action['state'] = 'failed';
+        action['result'] = 'Ingia kwenye ETUZA kama admin kwanza kupitia Connectors.';
+      });
+      return;
+    }
+
+    setState(() {
+      action['state'] = 'running';
+      action['result'] = null;
+    });
+    try {
+      final result = await _executeMessagingAction(token, action);
+      if (!mounted) return;
+      setState(() {
+        action['state'] = 'succeeded';
+        action['result'] = _messagingResultSummary(result);
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        action['state'] = 'failed';
+        action['result'] = e.toString().replaceFirst('Exception: ', '');
+      });
+    }
+  }
+
   Future<void> send() async {
     final rawPrompt = input.text.trim();
     if ((rawPrompt.isEmpty && attachments.isEmpty) || busy) return;
     final outgoing = List<_ChatAttachment>.from(attachments);
+    final contextText = _recentConversationContext();
     input.clear();
     final fileNames = outgoing.isEmpty
         ? ''
@@ -337,17 +537,65 @@ $domSnapshot
         '[FILE: ' + item.file.name + ']\n' + item.extractedText
       ).join('\n\n');
       var prompt = rawPrompt.isEmpty ? 'Chambua attachments nilizoweka na nieleze yaliyomo.' : rawPrompt;
+      if (contextText.isNotEmpty) {
+        prompt = '[Muktadha wa mazungumzo ya awali]\n' + contextText +
+            '\n\n[Ombi jipya]\n' + prompt;
+      }
       if (attachmentContext.isNotEmpty) {
         prompt += '\n\n[Maudhui yaliyosomwa kutoka kwenye mafaili]\n' + attachmentContext;
       }
-      if (prompt.length > 18000) prompt = prompt.substring(0, 18000) + '\n[Context imekatwa kwenye herufi 18,000 ili kubaki ndani ya kikomo cha AI gateway.]';
+      if (prompt.length > 18000) {
+        prompt = prompt.substring(prompt.length - 18000) +
+            '\n[Muktadha umepunguzwa ili kutoshea kikomo cha gateway.]';
+      }
 
       final images = outgoing.where((item) => item.isImage).toList();
-      final result = images.isEmpty
-          ? await RustAi.send(session.accessToken, prompt, selectedModel)
-          : await _sendImages(session.accessToken, prompt, images, selectedModel);
-      if (result['success'] != true) throw Exception(result['error'] ?? result['code'] ?? 'AI haijajibu.');
-      if (mounted) setState(() => messages.add(ChatMessage(result['reply']?.toString() ?? '', false)));
+      if (_isMessagingIntent(rawPrompt)) {
+        final plan = await _planMessaging(
+          session.accessToken,
+          rawPrompt,
+          contextText,
+        );
+        final actions = (plan['actions'] as List? ?? [])
+            .whereType<Map>()
+            .map((item) => Map<String, dynamic>.from(item))
+            .toList();
+        final imageOperations = {'update_profile_picture', 'set_chat_photo'};
+        final needsImage = actions.any((item) => imageOperations.contains(item['operation']));
+        if (needsImage) {
+          if (images.isEmpty) {
+            for (final item in actions.where((a) => imageOperations.contains(a['operation']))) {
+              item['state'] = 'needs_image';
+              item['result'] = 'Ambatisha picha ya JPG, PNG au WEBP kwanza.';
+            }
+          } else {
+            final image = images.first;
+            for (final item in actions.where((a) => imageOperations.contains(a['operation']))) {
+              final args = item['arguments'] is Map
+                  ? Map<String, dynamic>.from(item['arguments'] as Map)
+                  : <String, dynamic>{};
+              args['imageBase64'] = base64Encode(image.bytes);
+              args['mimeType'] = image.mimeType;
+              item['arguments'] = args;
+            }
+          }
+        }
+        if (mounted) {
+          setState(() {
+            messages.add(ChatMessage(
+              plan['reply']?.toString() ?? 'Nimeandaa kitendo cha akaunti.',
+              false,
+              actions: actions,
+            ));
+          });
+        }
+      } else {
+        final result = images.isEmpty
+            ? await RustAi.send(session.accessToken, prompt, selectedModel)
+            : await _sendImages(session.accessToken, prompt, images, selectedModel);
+        if (result['success'] != true) throw Exception(result['error'] ?? result['code'] ?? 'AI haijajibu.');
+        if (mounted) setState(() => messages.add(ChatMessage(result['reply']?.toString() ?? '', false)));
+      }
     } catch (e) {
       if (mounted) setState(() => messages.add(ChatMessage('Samahani, hitilafu imetokea: $e', false)));
     } finally {
@@ -382,7 +630,93 @@ $domSnapshot
         : ListView.builder(controller: scroll, padding: const EdgeInsets.fromLTRB(14, 4, 14, 16), itemCount: messages.length + (busy ? 1 : 0), itemBuilder: (context, i) {
             if (i == messages.length) return const Padding(padding: EdgeInsets.all(12), child: Align(alignment: Alignment.centerLeft, child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))));
             final m = messages[i];
-            return Align(alignment: m.fromUser ? Alignment.centerRight : Alignment.centerLeft, child: Container(constraints: const BoxConstraints(maxWidth: 330), margin: const EdgeInsets.symmetric(vertical: 6), padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: m.fromUser ? const Color(0xFF5148C9) : const Color(0xFF171F30), borderRadius: BorderRadius.circular(18)), child: GestureDetector(onLongPress: () => Clipboard.setData(ClipboardData(text: m.text)), child: SelectableText(m.text, style: const TextStyle(fontSize: 15, height: 1.45)))));
+            return Align(
+              alignment: m.fromUser ? Alignment.centerRight : Alignment.centerLeft,
+              child: Container(
+                constraints: const BoxConstraints(maxWidth: 340),
+                margin: const EdgeInsets.symmetric(vertical: 6),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: m.fromUser ? const Color(0xFF5148C9) : const Color(0xFF171F30),
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    GestureDetector(
+                      onLongPress: () => Clipboard.setData(ClipboardData(text: m.text)),
+                      child: SelectableText(m.text, style: const TextStyle(fontSize: 15, height: 1.45)),
+                    ),
+                    if (m.actions.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      ...m.actions.asMap().entries.map((entry) {
+                        final action = entry.value;
+                        final actionIndex = m.actions.indexOf(action);
+                        final state = action['state']?.toString() ?? 'pending';
+                        final write = action['requiresConfirmation'] == true;
+                        final busyAction = state == 'running';
+                        final done = state == 'succeeded';
+                        final failed = state == 'failed' || state == 'needs_image';
+                        return Container(
+                          width: double.infinity,
+                          margin: const EdgeInsets.only(top: 7),
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF101726),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: const Color(0xFF343E58)),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                (action['platform']?.toString().toUpperCase() ?? 'ACCOUNT') +
+                                    ' • ' + (action['summary']?.toString().isNotEmpty == true
+                                        ? action['summary'].toString()
+                                        : action['operation']?.toString() ?? 'Action'),
+                                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
+                              ),
+                              if (action['result'] != null) ...[
+                                const SizedBox(height: 5),
+                                Text(action['result'].toString(), style: TextStyle(
+                                  color: failed ? Colors.orangeAccent : done ? Colors.greenAccent : Colors.white70,
+                                  fontSize: 11,
+                                )),
+                              ],
+                              const SizedBox(height: 7),
+                              if (done)
+                                const Row(children: [
+                                  Icon(Icons.check_circle, color: Colors.greenAccent, size: 16),
+                                  SizedBox(width: 6),
+                                  Text('Imekamilika', style: TextStyle(fontSize: 11, color: Colors.greenAccent)),
+                                ])
+                              else
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: OutlinedButton.icon(
+                                    onPressed: busyAction || state == 'needs_image'
+                                        ? null
+                                        : () => _runPlannedAction(i, actionIndex),
+                                    icon: busyAction
+                                        ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                                        : Icon(write ? Icons.verified_user_outlined : Icons.play_arrow_rounded, size: 16),
+                                    label: Text(busyAction
+                                        ? 'Inatekeleza...'
+                                        : failed
+                                            ? 'Jaribu tena'
+                                            : write ? 'Thibitisha na fanya' : 'Run read-only'),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        );
+                      }),
+                    ],
+                  ],
+                ),
+              ),
+            );
           })),
       if (attachments.isNotEmpty)
         SizedBox(
