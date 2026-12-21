@@ -477,10 +477,15 @@ $domSnapshot
         ' — ' + (task['status']?.toString() ?? 'unknown') +
         ' — ' + (task['next_run_at']?.toString() ?? 'muda haujapangwa')
       ).join('\n');
-      final runs = (response['runs'] as List? ?? []).whereType<Map>().take(5).map((run) =>
-        '• ' + (run['status']?.toString() ?? 'run') +
-        ' — ' + (run['created_at']?.toString() ?? '')
-      ).join('\n');
+      final runs = (response['runs'] as List? ?? []).whereType<Map>().take(5).map((run) {
+        final result = run['result'] is Map ? Map<String, dynamic>.from(run['result'] as Map) : <String, dynamic>{};
+        var detail = result['reply']?.toString() ?? '';
+        if (detail.isEmpty && result.isNotEmpty) detail = jsonEncode(result);
+        if (detail.length > 360) detail = detail.substring(0, 360) + '…';
+        return '• ' + (run['status']?.toString() ?? 'run') +
+          ' — ' + (run['created_at']?.toString() ?? '') +
+          (detail.isEmpty ? '' : '\n  ' + detail);
+      }).join('\n');
       return 'Ratiba zako (' + tasks.length.toString() + '):\n' + lines +
           (runs.isEmpty ? '' : '\n\nKazi za hivi karibuni:\n' + runs);
     }
