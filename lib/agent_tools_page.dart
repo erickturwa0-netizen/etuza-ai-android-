@@ -8,7 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 const agentToolsEndpoint =
-    'https://etuza-tunnel-plus-web-etuzakis-projects.vercel.app/api/agent-tools';
+    'https://etuza-tunnel-plus-web-etuzakis-projects.vercel.app/api/ai-chat';
 
 class AgentToolsPage extends StatefulWidget {
   const AgentToolsPage({
@@ -80,7 +80,7 @@ class _AgentToolsPageState extends State<AgentToolsPage> {
       request.headers.set(HttpHeaders.authorizationHeader, 'Bearer ' + token);
       request.headers.contentType = ContentType.json;
       request.headers.set(HttpHeaders.acceptHeader, 'application/json');
-      request.write(jsonEncode({'action': action, ...values}));
+      request.write(jsonEncode({'agentAction': action, ...values}));
       final response = await request.close().timeout(const Duration(seconds: 45));
       final body = await response.transform(utf8.decoder).join();
       dynamic decoded;
