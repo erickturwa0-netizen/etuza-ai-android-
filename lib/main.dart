@@ -179,6 +179,10 @@ $domSnapshot
         if (attachments.length + newItems.length >= 4) {
           throw Exception('Unaweza kuambatanisha mafaili yasiyozidi manne kwa ujumbe mmoja.');
         }
+        final knownLength = file.lengthSync() ?? await file.length();
+        if (knownLength == null || knownLength > 12 * 1024 * 1024) {
+          throw Exception(file.name + ' imezidi 12 MB au ukubwa wake haujulikani.');
+        }
         final bytes = await file.readAsBytes();
         if (bytes.isEmpty) continue;
         if (bytes.length > 12 * 1024 * 1024) {
