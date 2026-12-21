@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'agent_tools_page.dart';
+import 'telegram_account_tools_page.dart';
 import 'whatsapp_group_agent_page.dart';
 
 const _telegramAuthEndpoint =
@@ -521,6 +522,13 @@ class _TelegramAccountConnectorState extends State<_TelegramAccountConnector> {
               _button('Ingia kama admin', _signInAdmin),
             ] else if (connected) ...[
               const SizedBox(height: 12),
+              _button(
+                'Fungua Telegram Tools',
+                () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => const TelegramAccountToolsPage(),
+                )),
+              ),
+              const SizedBox(height: 5),
               _button('Disconnect Telegram', _disconnect, filled: false),
             ] else if (status == 'password_required') ...[
               const SizedBox(height: 12),
