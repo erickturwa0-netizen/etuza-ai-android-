@@ -234,18 +234,6 @@ class MessagingCommandService {
     });
   }
 
-  void _scheduleReconnectAfterClose() {
-    _plannedReconnect?.cancel();
-    _plannedReconnect = Timer(const Duration(seconds: 3), () async {
-      if (!_wantsWhatsApp) return;
-      try {
-        await ensureWhatsAppConnected(_accessToken ?? '');
-      } catch (e) {
-        onWhatsAppStatus?.call('error', e.toString());
-      }
-    });
-  }
-
   Future<Map<String, dynamic>> executeWhatsApp({
     required String token,
     required Map<String, dynamic> action,
