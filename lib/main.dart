@@ -588,7 +588,6 @@ $domSnapshot
           });
         }
       } else {
-        final images = outgoing.where((item) => item.isImage).toList();
         final result = images.isEmpty
             ? await RustAi.send(session.accessToken, prompt, selectedModel)
             : await _sendImages(session.accessToken, prompt, images, selectedModel);
