@@ -9,7 +9,18 @@ Status: foundation scaffold; mock-only. No WhatsApp account is linked and no mes
 - Restrict sending messages to admins, then restore all-participant messaging.
 - Restrict group-info edits to admins, then restore participant editing where supported.
 - Detect and log participant join and leave events, including who joined/left and the group identifier.
+- Select a target group from groups the linked account can access.
+- Determine whether the bot identity is already a member, needs an invitation, or needs admin promotion by an existing group admin.
 - Read group metadata and participant/admin roles; audit proposed and completed actions.
+
+## Group selection, joining and admin role
+
+The dashboard will list accessible groups and let the owner select a target group. The selection flow must distinguish two account models:
+
+1. **Linking the owner's existing WhatsApp account with QR:** Baileys is a linked device for that same WhatsApp identity. It does not create a second bot participant. If that account already belongs to the selected group, the agent operates as that member and inherits its existing role. If it is not a member, an existing group admin must add/invite that account.
+2. **A separate bot WhatsApp account/number:** An existing group admin must add/invite that bot identity. An admin cannot be self-assigned by the bot; a current group admin must promote it. The agent must verify the resulting participant role before enabling admin-only tools.
+
+The agent must never claim it joined a group or became admin until a live adapter confirms the participant list and role. Group discovery is limited to groups available to the linked identity; it cannot arbitrarily enter private groups. The selection/join workflow is currently mock-only.
 
 ## Join/leave event monitoring
 
@@ -21,7 +32,7 @@ Join/leave detection can be automatic. Notifications or welcome/goodbye messages
 
 The selected transport is Baileys for an existing WhatsApp account. Baileys is an unofficial WhatsApp Web protocol client, not an official Meta API. It can break when WhatsApp changes its protocol and may expose the account to restrictions. Do not describe this automation as officially authorized by Meta.
 
-The first release runs in mock mode only. Internal event classification and logging may run automatically. Externally visible or consequential group actions (participant removal, name/description change, announcement-only mode, permission changes) require explicit owner approval before an adapter executes them. No bulk unsolicited messaging.
+The first release runs in mock mode only. Internal event classification and logging may run automatically. Externally visible or consequential group actions (participant removal, name/description change, announcement-only mode, permission changes, joining a group, or requesting admin promotion) require explicit owner approval before an adapter executes them. No bulk unsolicited messaging.
 
 The linked account must be a group admin for admin-only operations. Actual support depends on WhatsApp's current protocol and the account's privileges. Prior group history is not guaranteed to be available. Message plaintext is visible to the linked-device service after decryption; minimize retention and protect access.
 
@@ -37,6 +48,9 @@ The linked account must be a group admin for admin-only operations. Actual suppo
 
 | Command | Operation | Default |
 |---|---|---|
+| select group | choose from accessible groups | owner selection |
+| add bot to group | request/invite selected identity | existing admin action + owner approval |
+| make bot admin | request promotion | existing admin promotes; role must be verified |
 | ban/remove member | remove participant | approval required |
 | change group name | update subject | approval required |
 | change description | update description | approval required |
@@ -47,8 +61,8 @@ The linked account must be a group admin for admin-only operations. Actual suppo
 
 ## Local mock tests
 
-Run `npm test` from `server/whatsapp-agent`. Tests cover policy decisions and normalized membership events; they do not connect to WhatsApp or mutate a real group.
+Run `npm test` from `server/whatsapp-agent`. Tests cover policy decisions, normalized membership events and group-selection planning; they do not connect to WhatsApp or mutate a real group.
 
 ## Not yet implemented
 
-No QR/pairing flow, Baileys socket, live group mutation, deployment or APK release. LangGraph orchestration and Supabase persistence remain later integration steps.
+No QR/pairing flow, Baileys socket, live group discovery, group invitation, admin promotion, live group mutation, deployment or APK release. LangGraph orchestration and Supabase persistence remain later integration steps.
