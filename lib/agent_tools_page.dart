@@ -79,7 +79,7 @@ class _AgentToolsPageState extends State<AgentToolsPage> {
       final request = await client.postUrl(Uri.parse(agentToolsEndpoint));
       request.headers.set(HttpHeaders.authorizationHeader, 'Bearer ' + token);
       request.headers.contentType = ContentType.json;
-      request.headers.accept.add(ContentType.json);
+      request.headers.set(HttpHeaders.acceptHeader, 'application/json');
       request.write(jsonEncode({'action': action, ...values}));
       final response = await request.close().timeout(const Duration(seconds: 45));
       final body = await response.transform(utf8.decoder).join();
