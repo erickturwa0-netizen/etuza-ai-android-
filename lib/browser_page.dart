@@ -4,8 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 class BrowserPage extends StatefulWidget {
-  const BrowserPage({super.key, required this.onAskAi});
+  const BrowserPage({super.key, required this.onAskAi, required this.onPlanBrowserActions});
   final Future<String> Function(String pageText) onAskAi;
+  final Future<String> Function(String task, String domSnapshot) onPlanBrowserActions;
 
   @override
   State<BrowserPage> createState() => _BrowserPageState();
@@ -14,6 +15,9 @@ class BrowserPage extends StatefulWidget {
 class _BrowserPageState extends State<BrowserPage> {
   late final WebViewController controller;
   final address = TextEditingController();
+  final taskController = TextEditingController();
+  bool planning = false;
+  String? planNotice;
   bool loading = true;
   int progress = 0;
   String? pageError;
@@ -47,6 +51,7 @@ class _BrowserPageState extends State<BrowserPage> {
   @override
   void dispose() {
     address.dispose();
+    taskController.dispose();
     super.dispose();
   }
 
@@ -87,6 +92,129 @@ class _BrowserPageState extends State<BrowserPage> {
     } finally {
       if (mounted) setState(() => askingAi = false);
     }
+  }
+
+
+  Future<Map<String, dynamic>> _domSnapshot() async {
+    const script = r"""
+      (() => {
+        const visible = el => {
+          const s = getComputedStyle(el), r = el.getBoundingClientRect();
+          return s && s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 && r.height > 0;
+        };
+        const risky = /\b(delete|remove|pay|payment|purchase|buy now|submit|send|publish|share|unsubscribe|logout)\b/i;
+        const nodes = [...document.querySelectorAll('a[href],button,input:not([type=password]):not([type=hidden]):not([type=file]),textarea,select,[role=button],[onclick]')].filter(visible).slice(0,70);
+        const elements = nodes.map((el,i) => {
+          el.setAttribute('data-etuza-id',String(i+1));
+          const tag=el.tagName.toLowerCase(), type=(el.getAttribute('type')||'').toLowerCase();
+          const text=(el.innerText||el.getAttribute('aria-label')||el.title||el.placeholder||'').trim().slice(0,120);
+          const options=tag==='select'?[...el.options].slice(0,20).map(o=>({value:o.value,text:(o.innerText||'').trim().slice(0,70)})):[];
+          return {id:i+1,tag,type,text,placeholder:el.getAttribute('placeholder')||'',href:tag==='a'?(el.href||'').slice(0,300):'',disabled:!!el.disabled,blocked:type==='submit'||risky.test(text),options};
+        });
+        return JSON.stringify({url:location.href,title:document.title,pageText:(document.body?.innerText||'').slice(0,6000),elements});
+      })()
+    """;
+    final raw = await controller.runJavaScriptReturningResult(script);
+    var value = raw.toString();
+    try { final decoded=jsonDecode(value); if(decoded is String) value=decoded; } catch (_) {}
+    final decoded=jsonDecode(value);
+    if(decoded is! Map) throw Exception('DOM snapshot haijasomeka.');
+    return Map<String,dynamic>.from(decoded);
+  }
+
+  Future<String> _runDomAction(Map<String,dynamic> action) async {
+    if(action['type']=='scroll') {
+      final direction=action['direction']=='up'?-1:1;
+      final raw=action['amount'];
+      final amount=raw is num?raw.toInt().clamp(100,1000):500;
+      await controller.runJavaScript('window.scrollBy(0,'+(direction*amount).toString()+')');
+      return 'Scrolled';
+    }
+    final payload=jsonEncode({'id':action['element_id'],'type':action['type'],'text':action['text']??'','value':action['value']??''});
+    final script="""
+      (() => {
+        const p=$payload, el=document.querySelector('[data-etuza-id="'+p.id+'"]');
+        if(!el)return 'NOT_FOUND';
+        const tag=el.tagName.toLowerCase(), type=(el.getAttribute('type')||'').toLowerCase();
+        if(['password','hidden','file','submit'].includes(type)||el.disabled)return 'BLOCKED';
+        if(p.type==='click'){
+          const label=(el.innerText||el.getAttribute('aria-label')||el.title||'').toLowerCase();
+          if(/delete|remove|pay|payment|purchase|buy now|submit|send|publish|share|unsubscribe|logout/.test(label))return 'BLOCKED';
+          el.click(); return 'CLICKED';
+        }
+        if(p.type==='type'){
+          if(!['input','textarea'].includes(tag))return 'WRONG_FIELD';
+          const proto=tag==='textarea'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;
+          const setter=Object.getOwnPropertyDescriptor(proto,'value')?.set;
+          if(!setter)return 'FAILED';
+          setter.call(el,p.text);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));
+          return 'TYPED';
+        }
+        if(p.type==='select'){
+          if(tag!=='select'||![...el.options].some(o=>o.value===p.value))return 'WRONG_OPTION';
+          el.value=p.value;el.dispatchEvent(new Event('change',{bubbles:true}));return 'SELECTED';
+        }
+        if(p.type==='extract')return (el.innerText||'').slice(0,2000);
+        return 'UNKNOWN';
+      })()
+    """;
+    final raw=await controller.runJavaScriptReturningResult(script);
+    var value=raw.toString();
+    try { final decoded=jsonDecode(value); if(decoded is String)value=decoded; } catch (_) {}
+    if(value=='BLOCKED')throw Exception('Action imezuiwa kwa usalama.');
+    if(['NOT_FOUND','WRONG_FIELD','WRONG_OPTION','FAILED'].contains(value))throw Exception('DOM action imeshindwa: '+value);
+    return value;
+  }
+
+  Future<void> runBrowserTask() async {
+    final task=taskController.text.trim();
+    if(task.length<3||planning||loading)return;
+    setState((){planning=true;planNotice=null;});
+    try{
+      final snapshot=await _domSnapshot();
+      final response=await widget.onPlanBrowserActions(task,jsonEncode(snapshot));
+      var raw=response.trim();
+      final start=raw.indexOf('{'),end=raw.lastIndexOf('}');
+      if(start>=0&&end>start)raw=raw.substring(start,end+1);
+      final decoded=jsonDecode(raw);
+      if(decoded is! Map||decoded['actions'] is! List)throw Exception('AI haikurudisha JSON sahihi.');
+      final actions=(decoded['actions'] as List).whereType<Map>().map((v)=>Map<String,dynamic>.from(v)).take(6).toList();
+      const allowed={'click','type','select','scroll','extract'};
+      for(final a in actions){
+        if(!allowed.contains(a['type']))throw Exception('DOM action isiyoruhusiwa.');
+        if(a['type']!='scroll'&&(a['element_id'] is! int||a['element_id']<1||a['element_id']>70))throw Exception('Element ID si sahihi.');
+        if(a['type']=='type'&&a['text'] is! String)throw Exception('Type action si sahihi.');
+        if(a['type']=='select'&&a['value'] is! String)throw Exception('Select action si sahihi.');
+      }
+      if(!mounted)return;
+      if(actions.isEmpty){setState(()=>planNotice=decoded['explanation']?.toString()??'Hakuna DOM action iliyopendekezwa.');return;}
+      setState(()=>planning=false);
+      final descriptions=actions.asMap().entries.map((e){
+        final a=e.value, id=a['element_id']?.toString()??'';
+        final kind=a['type'];
+        final detail=kind=='type'?'andika kwenye field #'+id:kind=='select'?'chagua kwenye field #'+id:kind=='scroll'?'scroll':kind=='extract'?'soma element #'+id:'click element #'+id;
+        return (e.key+1).toString()+'. '+detail;
+      }).join('\n');
+      final approved=await showDialog<bool>(
+        context:context,
+        builder:(context)=>AlertDialog(
+          title:const Text('Kagua Browser Agent actions'),
+          content:Text('Kazi: '+task+'\n\n'+descriptions+'\n\nPassword fields hazisomwi na hakuna form itakayotumwa.'),
+          actions:[
+            TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Ghairi')),
+            FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Idhinisha')),
+          ],
+        ),
+      );
+      if(approved!=true||!mounted)return;
+      setState(()=>planning=true);
+      final results=<String>[];
+      for(final action in actions){results.add(await _runDomAction(action));}
+      if(mounted)setState(()=>planNotice='Browser Agent: '+results.join(' • '));
+      taskController.clear();
+    }catch(e){
+      if(mounted)setState(()=>planNotice='Browser Agent imeshindwa: '+e.toString().replaceFirst('Exception: ',''));
+    }finally{if(mounted)setState(()=>planning=false);}
   }
 
   Future<void> showAiReply() async {
@@ -155,19 +283,45 @@ class _BrowserPageState extends State<BrowserPage> {
           subtitle: Text(aiReply!, maxLines: 1, overflow: TextOverflow.ellipsis),
           onTap: showAiReply,
         ),
+      if (planNotice != null)
+        Padding(padding: const EdgeInsets.fromLTRB(12, 2, 12, 5), child: Text(planNotice!, style: const TextStyle(fontSize: 11, color: Colors.orangeAccent))),
       SafeArea(
         top: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
-          child: SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: askingAi ? null : () async { await askAi(); if (mounted && aiReply != null) showAiReply(); },
-              icon: askingAi ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.auto_awesome),
-              label: Text(askingAi ? 'ETUZA AI inasoma ukurasa...' : 'Uliza ETUZA AI kuhusu ukurasa huu'),
-              style: FilledButton.styleFrom(backgroundColor: const Color(0xFF5148C9), minimumSize: const Size.fromHeight(48)),
+          child: Column(children: [
+            Row(children: [
+              Expanded(child: TextField(
+                controller: taskController,
+                minLines: 1,
+                maxLines: 2,
+                textInputAction: TextInputAction.go,
+                onSubmitted: (_) => runBrowserTask(),
+                decoration: InputDecoration(
+                  hintText: 'Agiza Browser Agent, mfano: tafuta bidhaa ...',
+                  filled: true,
+                  fillColor: const Color(0xFF151B2B),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(15), borderSide: BorderSide.none),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                ),
+              )),
+              const SizedBox(width: 7),
+              IconButton.filled(
+                tooltip: 'Panga na endesha DOM actions',
+                onPressed: planning || loading ? null : runBrowserTask,
+                icon: planning ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.smart_toy_outlined),
+              ),
+            ]),
+            const SizedBox(height: 5),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: askingAi ? null : () async { await askAi(); if (mounted && aiReply != null) showAiReply(); },
+                icon: askingAi ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.auto_awesome),
+                label: Text(askingAi ? 'ETUZA AI inasoma ukurasa...' : 'Uliza ETUZA AI kuhusu ukurasa huu'),
+              ),
             ),
-          ),
+          ]),
         ),
       ),
     ]),
