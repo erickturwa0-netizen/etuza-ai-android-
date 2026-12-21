@@ -66,7 +66,7 @@ Baileys is an unofficial WhatsApp Web protocol library, not an official Meta API
 ## Verification still required
 
 - Complete Android GitHub Actions build and download the generated APK artifact/release.
-- Deploy the latest Vercel API change and verify the function starts.
+- Latest Vercel deployment is READY; verify the first authenticated WebSocket handshake and QR pairing on a real test phone.
 - Pair a real test WhatsApp account by scanning QR.
 - Verify stored encrypted credentials survive the planned WebSocket reconnect.
 - Verify group listing, allowlist, admin role checks, Emergency Stop, and owner-approved test actions in a non-critical test group.
