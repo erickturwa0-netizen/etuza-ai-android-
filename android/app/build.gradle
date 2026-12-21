@@ -53,6 +53,14 @@ android {
 }
 dependencies {
     implementation "androidx.core:core:1.13.1"
+
+    // Required by google_mlkit_text_recognition 0.15.0 on Android.
+    // The plugin references all script recognizers, so include their optional ML Kit artifacts
+    // to prevent R8 missing-class failures in release builds.
+    implementation "com.google.mlkit:text-recognition-chinese:16.0.1"
+    implementation "com.google.mlkit:text-recognition-devanagari:16.0.1"
+    implementation "com.google.mlkit:text-recognition-japanese:16.0.1"
+    implementation "com.google.mlkit:text-recognition-korean:16.0.1"
 }
 
 flutter { source "../.." }
