@@ -19,6 +19,7 @@ class MessagingCommandService {
   bool _wantsWhatsApp = false;
   bool _connecting = false;
   bool _connected = false;
+  bool _closingSocket = false;
   String? _accessToken;
 
   void Function(String qr)? onWhatsAppQr;
@@ -123,6 +124,7 @@ class MessagingCommandService {
           _connected = false;
           _whatsAppSocket = null;
           _whatsAppSubscription = null;
+          if (_closingSocket) return;
           onWhatsAppStatus?.call('disconnected', 'WhatsApp WebSocket imefungwa.');
           _failPendingActions('WhatsApp session imefungwa.');
           if (_wantsWhatsApp) _scheduleReconnect(const Duration(seconds: 3));
@@ -298,17 +300,24 @@ class MessagingCommandService {
     _plannedReconnect?.cancel();
     _plannedReconnect = null;
     final socket = _whatsAppSocket;
+    final subscription = _whatsAppSubscription;
     _whatsAppSocket = null;
     _whatsAppSubscription = null;
     _connected = false;
     if (socket != null) {
+      _closingSocket = true;
       try {
         if (sendDisconnect && socket.readyState == WebSocket.open) {
           socket.add(jsonEncode({'type': 'disconnect'}));
           await Future<void>.delayed(const Duration(milliseconds: 150));
         }
-        await socket.close(WebSocketStatus.normalClosure, 'ETUZA AI stopped');
-      } catch (_) {}
+        await subscription?.cancel();
+        await socket.close(WebSocketStatus.normalClosure, 'ETUZA AI session closed');
+      } catch (_) {
+        await subscription?.cancel();
+      } finally {
+        _closingSocket = false;
+      }
     }
   }
 
