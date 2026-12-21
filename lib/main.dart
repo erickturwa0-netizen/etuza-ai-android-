@@ -26,8 +26,8 @@ const supabaseUrl = 'https://vfdiuratrukfsubwldaq.supabase.co';
 const supabaseKey = 'sb_publishable_t_cOZ0Z0Z9QlIRQF-2YaLA_xJvLHxc8';
 const aiGateway = 'https://etuza-tunnel-plus-web-etuzakis-projects.vercel.app/api/ai-chat';
 const messagingGateway = 'https://etuza-tunnel-plus-web.vercel.app/api/telegram-auth';
-const memoryGateway = 'https://etuza-tunnel-plus-web.vercel.app/api/agent-memory';
-const scheduleGateway = 'https://etuza-tunnel-plus-web.vercel.app/api/agent-schedule';
+const memoryGateway = aiGateway;
+const scheduleGateway = aiGateway;
 
 typedef NativeChat = Pointer<Utf8> Function(Pointer<Utf8>, Pointer<Utf8>, Pointer<Utf8>, Pointer<Utf8>);
 typedef DartChat = Pointer<Utf8> Function(Pointer<Utf8>, Pointer<Utf8>, Pointer<Utf8>, Pointer<Utf8>);
@@ -371,7 +371,7 @@ $domSnapshot
                 ? 'project_state'
                 : 'general';
     final result = await _postAgentJson(memoryGateway, token, {
-      'action': 'save',
+      'agentAction': 'memory_save',
       'title': title,
       'content': content,
       'category': category,
@@ -396,7 +396,7 @@ $domSnapshot
   Future<String> _planAndCreateSchedule(String token, String prompt) async {
     final now = DateTime.now();
     final planned = await _postAgentJson(scheduleGateway, token, {
-      'action': 'plan',
+      'agentAction': 'schedule_plan',
       'prompt': prompt,
       'currentLocalTime': _localIsoWithOffset(now),
       'timezone': now.timeZoneName,
@@ -436,7 +436,7 @@ $domSnapshot
     );
     if (accepted != true) return 'Ratiba haijahifadhiwa kwa sababu haikuthibitishwa.';
     final created = await _postAgentJson(scheduleGateway, token, {
-      'action': 'create',
+      'agentAction': 'schedule_create',
       'confirmed': true,
       'approvalConfirmed': operations.isNotEmpty,
       'title': plan['title'],
