@@ -19,7 +19,7 @@ class _AgentStudioPageState extends State<AgentStudioPage> {
   final _http = HttpClient();
   bool _checking = true, _busy = false, _admin = false;
   String? _error, _notice;
-  List<Map<String, dynamic>> _skills = [], _results = [], _connectors = [];
+  List<Map<String, dynamic>> _installedSkills = [], _results = [], _customConnectors = [];
   Map<String, dynamic> _prefs = {
     'thinking_mode': 'hardest',
     'browser_enabled': true,
@@ -92,8 +92,8 @@ class _AgentStudioPageState extends State<AgentStudioPage> {
       ]);
       if (!mounted) return;
       setState(() {
-        _skills = (values[0]['skills'] as List? ?? []).whereType<Map>().map((e) => Map<String,dynamic>.from(e)).toList();
-        _connectors = (values[1]['connectors'] as List? ?? []).whereType<Map>().map((e) => Map<String,dynamic>.from(e)).toList();
+        _installedSkills = (values[0]['skills'] as List? ?? []).whereType<Map>().map((e) => Map<String,dynamic>.from(e)).toList();
+        _customConnectors = (values[1]['connectors'] as List? ?? []).whereType<Map>().map((e) => Map<String,dynamic>.from(e)).toList();
         if (values[2]['preferences'] is Map) _prefs = Map<String,dynamic>.from(values[2]['preferences']);
         _busy = false;
       });
@@ -170,7 +170,7 @@ class _AgentStudioPageState extends State<AgentStudioPage> {
                   final color = status == 'pass' ? Colors.greenAccent : status == 'fail' ? Colors.redAccent : Colors.orangeAccent;
                   return Padding(
                     padding: const EdgeInsets.only(top: 4),
-                    child: Text('$provider: $status • risk $risk\${detail.isEmpty ? '' : ' — $detail'}',
+                    child: Text('$provider: $status • risk $risk${detail.isEmpty ? '' : ' — $detail'}',
                       style: TextStyle(fontSize: 11, color: color)),
                   );
                 }),
@@ -323,13 +323,13 @@ class _AgentStudioPageState extends State<AgentStudioPage> {
     ))),
     const Divider(height:28),
     Row(children:[const Expanded(child:Text('Installed / Pending Skills',style:TextStyle(fontSize:17,fontWeight:FontWeight.bold))),IconButton(onPressed:_busy?null:_load,icon:const Icon(Icons.refresh))]),
-    if (_skills.isEmpty) const Text('Bado hakuna Skill iliyohifadhiwa.'),
-    ..._skills.map((item)=>Card(child:ListTile(
+    if (_installedSkills.isEmpty) const Text('Bado hakuna Skill iliyohifadhiwa.'),
+    ..._installedSkills.map((item)=>Card(child:ListTile(
       onTap:()=>_reviewSkill(item),
       leading:Icon(item['enabled']==true?Icons.verified:Icons.pending_outlined,color:item['enabled']==true?Colors.greenAccent:Colors.orangeAccent),
       title:Text(item['name']?.toString()??item['slug']?.toString()??'Skill'),
       subtitle:Text((item['source_type']?.toString()??'')+' • '+(item['status']?.toString()??'')),
-      trailing:Wrap(mainAxisSize:MainAxisSize.min,children:[
+      trailing:Row(mainAxisSize:MainAxisSize.min,children:[
         IconButton(onPressed:_busy?null:()=>_toggleSkill(item),icon:Icon(item['enabled']==true?Icons.pause_circle_outline:Icons.play_circle_outline)),
         IconButton(onPressed:_busy?null:()=>_removeSkill(item),icon:const Icon(Icons.delete_outline)),
       ]),
@@ -339,8 +339,8 @@ class _AgentStudioPageState extends State<AgentStudioPage> {
   Widget _connectors() => ListView(padding:const EdgeInsets.all(14),children:[
     Row(children:[const Expanded(child:Text('Custom Connectors',style:TextStyle(fontSize:18,fontWeight:FontWeight.bold))),FilledButton.icon(onPressed:_busy?null:()=>_connectorEditor(),icon:const Icon(Icons.add),label:const Text('Ongeza'))]),
     const Text('REST APIs zenye OpenAPI JSON na authentication. Kila connector huanza Pending Review.',style:TextStyle(color:Colors.white70,fontSize:12)),
-    if(_connectors.isEmpty) const Padding(padding:EdgeInsets.all(16),child:Text('Hakuna connector bado.')),
-    ..._connectors.map((item)=>Card(child:ListTile(
+    if(_customConnectors.isEmpty) const Padding(padding:EdgeInsets.all(16),child:Text('Hakuna connector bado.')),
+    ..._customConnectors.map((item)=>Card(child:ListTile(
       leading:const Icon(Icons.extension_outlined),
       title:Text(item['name']?.toString()??''),
       subtitle:Text((item['base_url']?.toString()??'')+' • '+(item['status']?.toString()??'')+' • '+(item['auth_type']?.toString()??'')),
