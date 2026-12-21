@@ -217,7 +217,7 @@ class _ImageRecognitionPageState extends State<ImageRecognitionPage> {
                 ]),
                 const SizedBox(height: 6),
                 const Text(
-                  'Chagua picha au screenshot. ML Kit hutambua vitu na kusoma maandishi moja kwa moja kwenye simu; picha asili haipakuliwi kwenda server.',
+                  'Chagua picha au screenshot. ML Kit hutambua vitu na kusoma maandishi kwenye simu. Kutuma picha asili kwa Cloud Vision ni hiari na kunahitaji kuchaguliwa.',
                   style: TextStyle(color: Colors.white70, fontSize: 12),
                 ),
                 const SizedBox(height: 12),
