@@ -19,9 +19,9 @@ Never log, display or commit login codes, 2-Step Verification passwords, API HAS
 
 The requested account model is the owner's existing WhatsApp account linked through the official WhatsApp Linked Devices QR screen, not a separate bot number.
 
-The current WhatsApp Group Agent remains Demo Mode. It does not generate a real QR code, link a device, read chats or mutate groups. The repository's proposed Baileys transport is an unofficial WhatsApp Web protocol client, not an official Meta API. It can break when WhatsApp changes its protocol and may expose the account to restrictions.
+The current WhatsApp Group Agent remains Demo Mode. It does not generate a real QR code, link a device, read chats or mutate groups. The proposed Baileys transport is an unofficial WhatsApp Web protocol client, not an official Meta API. Baileys can break when WhatsApp changes its protocol; WhatsApp warns that unofficial apps/websites may compromise the account and may lead to temporary or permanent restrictions.
 
-A live implementation needs a persistent Node.js runtime to keep the linked-device socket alive and store encrypted auth state. The Vercel serverless API does not provide that persistent worker. Do not display a fake QR code or claim the account is linked. A persistent worker host and its authorization/configuration are still required.
+Vercel Functions now support WebSockets on all plans with Fluid Compute. On Hobby, a function invocation has a maximum duration of 300 seconds (5 minutes); the socket closes at that limit. A workable implementation can reconnect and restore an encrypted Baileys auth state from durable storage, but it does not guarantee an always-on background worker when the ETUZA AI app is closed. Do not display a fake QR code or claim the account is linked until the real pairing and reconnect flow has been tested.
 
 For any later live operation, preserve existing safeguards: owner approval for consequential group actions, verify that the linked account is a member/admin before admin operations, direct-add only, skip privacy-restricted participants, never send invite links as a fallback, and keep an emergency stop and audit log.
 
