@@ -161,7 +161,7 @@ class _SubagentsCatalogPageState extends State<SubagentsCatalogPage> {
       Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Text('ETUZA Multi-Agent Runtime', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
         const SizedBox(height: 6),
-        Text('\${etuzaSubagents.length} specialist roles • \${etuzaSupervisorRoles.length} supervisor roles', style: const TextStyle(color: Colors.white70)),
+        Text('${etuzaSubagents.length} specialist roles • ${etuzaSupervisorRoles.length} supervisor roles', style: const TextStyle(color: Colors.white70)),
         const SizedBox(height: 6),
         const Text('Main Supervisor huchagua specialists na LangGraph huziendesha sambamba kwa kutumia modeli ya ETUZA AI.', style: TextStyle(fontSize: 12, color: Colors.white70)),
         const SizedBox(height: 12),
@@ -184,8 +184,8 @@ class _SubagentsCatalogPageState extends State<SubagentsCatalogPage> {
         if (error != null) Padding(padding: const EdgeInsets.only(top:8), child: Text(error!, style: const TextStyle(color: Colors.redAccent))),
       ]))),
       if (runResult != null) Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('Matokeo • \${runResult!['completed'] ?? 0} agents completed', style: const TextStyle(fontWeight: FontWeight.bold)),
-        Text('Orchestration: \${runResult!['orchestration'] ?? 'LangGraph'} • \${runResult!['latency_ms'] ?? 0} ms', style: const TextStyle(fontSize:11,color:Colors.white60)),
+        Text('Matokeo • ${runResult!['completed'] ?? 0} agents completed', style: const TextStyle(fontWeight: FontWeight.bold)),
+        Text('Orchestration: ${runResult!['orchestration'] ?? 'LangGraph'} • ${runResult!['latency_ms'] ?? 0} ms', style: const TextStyle(fontSize:11,color:Colors.white60)),
         const Divider(),
         ...results.map((item) => ExpansionTile(
           tilePadding: EdgeInsets.zero,
@@ -207,7 +207,7 @@ class _SubagentsCatalogPageState extends State<SubagentsCatalogPage> {
       ...visible.map((agent) => Card(child: ListTile(
         leading: Icon(agent.safety == 'authorized_scope' || agent.safety == 'owned_assets' ? Icons.shield_outlined : Icons.smart_toy_outlined, color: const Color(0xFF9A91FF)),
         title: Text(agent.name),
-        subtitle: Text('\${agent.group}\\n\${agent.description}', maxLines: 3, overflow: TextOverflow.ellipsis),
+        subtitle: Text('${agent.group}\n${agent.description}', maxLines: 3, overflow: TextOverflow.ellipsis),
         isThreeLine: true,
         trailing: const Icon(Icons.hub_outlined, size: 16),
       ))),
