@@ -1,5 +1,6 @@
 /** Mock-first policy gate. No WhatsApp/Baileys transport is included. */
 export const GROUP_ACTIONS = Object.freeze({
+  ADD_PARTICIPANT: "add_participant",
   REMOVE_PARTICIPANT: "remove_participant",
   SET_GROUP_NAME: "set_group_name",
   SET_GROUP_DESCRIPTION: "set_group_description",
