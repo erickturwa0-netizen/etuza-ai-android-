@@ -1,6 +1,6 @@
 # ETUZA AI WhatsApp Group Agent
 
-Status: foundation scaffold; mock-only. No WhatsApp account is linked and no messages or group settings are changed.
+Status: Flutter demo dashboard + LangGraph policy/approval workflow are scaffolded; still mock-only. No WhatsApp account is linked and no messages or group settings are changed.
 
 ## Requested group controls
 
@@ -47,7 +47,7 @@ The linked account must be a group admin for admin-only operations. Actual suppo
 
 1. Flutter dashboard: Groups, Agent Rules, Pending Approvals, Commands, Audit Logs, Emergency Stop.
 2. Separate Node.js service; Baileys transport isolated from Android.
-3. LangGraph workflow: event intake -> context lookup -> policy evaluation -> proposed action -> owner approval -> adapter execution -> audit record.
+3. LangGraph workflow (`src/graph.mjs`): policy evaluation -> interrupt for owner approval -> safe terminal status. Approved requests stop at `approved_transport_not_connected` until a reviewed live transport is implemented.
 4. Supabase persistence for allowlists, rules, approvals and audit events. Never commit QR codes, pairing secrets or session credentials.
 5. Encrypted session storage on the host.
 
@@ -73,4 +73,4 @@ Run `npm test` from `server/whatsapp-agent`. Tests cover policy decisions, norma
 
 ## Not yet implemented
 
-No QR/pairing flow, Baileys socket, live group discovery, live direct-add, admin promotion, live group mutation, deployment or APK release. LangGraph orchestration and Supabase persistence remain later integration steps.
+The Flutter app includes a Demo Mode dashboard (groups, rules, approvals, emergency stop and logs); its sample groups and actions are local only. LangGraph policy/approval orchestration is implemented and covered by Node tests. No QR/pairing flow, Baileys socket, live group discovery, live direct-add, admin promotion, live group mutation, Supabase persistence, deployment or APK release is included yet.
