@@ -28,6 +28,7 @@ class _AgentToolsPageState extends State<AgentToolsPage> {
   late final TextEditingController queryController;
   late final TextEditingController argumentsController;
   String? sessionId;
+  String? metaSessionId;
   String? error;
   String? notice;
   String? selectedSlug;
@@ -41,6 +42,7 @@ class _AgentToolsPageState extends State<AgentToolsPage> {
   bool searching = false;
   bool connecting = false;
   bool executing = false;
+  bool loadingSchema = false;
 
   @override
   void initState() {
@@ -228,6 +230,7 @@ class _AgentToolsPageState extends State<AgentToolsPage> {
       if (!mounted) return;
       setState(() {
         searchPayload = data;
+        metaSessionId = result['metaSessionId']?.toString();
         tools = found;
         searching = false;
         notice = found.isEmpty
@@ -286,21 +289,78 @@ class _AgentToolsPageState extends State<AgentToolsPage> {
     }
   }
 
-  Future<void> _selectTool(Map<String, dynamic> tool) async {
+  dynamic _rawSchema(Map<String, dynamic> tool) =>
+      tool['input_parameters'] ??
+      tool['inputParameters'] ??
+      tool['parameters'] ??
+      tool['input_schema'] ??
+      tool['inputSchema'] ??
+      tool['schema'];
+
+  Future<void> _loadToolSchema(String slug) async {
+    final id = sessionId;
+    if (id == null) return;
     setState(() {
-      selectedSlug = _toolSlug(tool);
+      loadingSchema = true;
+      selectedSchema = 'Inapata input schema kamili kutoka Composio...';
+    });
+    try {
+      final result = await _request('schemas', values: {
+        'sessionId': id,
+        'metaSessionId': metaSessionId,
+        'toolSlug': slug,
+      });
+      final data = result['data'];
+      final schemas = data is Map ? data['tool_schemas'] : null;
+      final schemaEntry = schemas is Map ? schemas[slug] : null;
+      final inputSchema = schemaEntry is Map ? schemaEntry['input_schema'] : null;
+      if (inputSchema == null) {
+        throw Exception('Composio haikurudisha input schema kamili ya ' + slug + '.');
+      }
+      if (!mounted) return;
+      setState(() {
+        selectedSchema =
+            const JsonEncoder.withIndent('  ').convert(inputSchema);
+        tools = tools.map((item) {
+          if (_toolSlug(item) != slug) return item;
+          return {...item, 'input_schema': inputSchema};
+        }).toList();
+        loadingSchema = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        loadingSchema = false;
+        selectedSchema = null;
+        error = e.toString().replaceFirst('Exception: ', '');
+      });
+    }
+  }
+
+  Future<void> _selectTool(Map<String, dynamic> tool) async {
+    final slug = _toolSlug(tool);
+    final rawSchema = _rawSchema(tool);
+    setState(() {
+      selectedSlug = slug;
       selectedDescription = _toolDescription(tool);
       selectedToolkit = _toolkitSlug(tool);
-      selectedSchema = _schema(tool);
+      selectedSchema = rawSchema == null
+          ? 'Input schema inahitaji kupakiwa...'
+          : const JsonEncoder.withIndent('  ').convert(rawSchema);
       argumentsController.text = '{}';
       executionOutput = null;
     });
+    if (rawSchema == null) await _loadToolSchema(slug);
   }
 
   Future<void> _executeSelected() async {
     final slug = selectedSlug;
     final id = sessionId;
-    if (slug == null || id == null || executing) return;
+    if (slug == null || id == null || executing || loadingSchema) return;
+    if (selectedSchema == null) {
+      setState(() => error = 'Input schema haijapatikana. Tafuta tool tena kabla ya kuendesha.');
+      return;
+    }
 
     dynamic decoded;
     try {
@@ -349,6 +409,7 @@ class _AgentToolsPageState extends State<AgentToolsPage> {
       final result = await _request('execute', values: {
         'sessionId': id,
         'toolSlug': slug,
+        'metaSessionId': metaSessionId,
         'arguments': Map<String, dynamic>.from(decoded),
         'confirmed': true,
       });
