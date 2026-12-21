@@ -17,13 +17,19 @@ Never log, display or commit login codes, 2-Step Verification passwords, API HAS
 
 ## WhatsApp Linked Device
 
-The requested account model is the owner's existing WhatsApp account linked through the official WhatsApp Linked Devices QR screen, not a separate bot number.
+ETUZA AI now has a live QR-pairing implementation for the owner's existing WhatsApp account. Open ETUZA AI → Connectors → WhatsApp Linked Device → Link WhatsApp kwa QR. Scan the displayed QR inside WhatsApp → Linked Devices → Link a Device. The QR is sensitive; never share it.
 
-The current WhatsApp Group Agent remains Demo Mode. It does not generate a real QR code, link a device, read chats or mutate groups. The proposed Baileys transport is an unofficial WhatsApp Web protocol client, not an official Meta API. Baileys can break when WhatsApp changes its protocol; WhatsApp warns that unofficial apps/websites may compromise the account and may lead to temporary or permanent restrictions.
+The integration uses Baileys, an unofficial WhatsApp Web protocol client, not an official Meta API. It can stop working when WhatsApp changes its protocol, and WhatsApp may restrict accounts for unofficial clients. The user explicitly accepted this risk for the personal Linked Device flow. Do not describe the integration as Meta-authorized.
 
-Vercel Functions now support WebSockets on all plans with Fluid Compute. On Hobby, a function invocation has a maximum duration of 300 seconds (5 minutes); the socket closes at that limit. A workable implementation can reconnect and restore an encrypted Baileys auth state from durable storage, but it does not guarantee an always-on background worker when the ETUZA AI app is closed. Do not display a fake QR code or claim the account is linked until the real pairing and reconnect flow has been tested.
+Auth credentials and Signal keys are stored in dedicated Supabase tables with AES-256-GCM encryption using the server-only Vercel secret \`WHATSAPP_SECRET_ENCRYPTION_KEY\`. A database lease prevents duplicate concurrent sessions. The session is separate from the Telegram session; disconnecting WhatsApp does not log the Telegram account out or stop ETUZA HUB channel imports.
 
-For any later live operation, preserve existing safeguards: owner approval for consequential group actions, verify that the linked account is a member/admin before admin operations, direct-add only, skip privacy-restricted participants, never send invite links as a fallback, and keep an emergency stop and audit log.
+The Android app lists only groups that the linked account already belongs to. Each group starts read-only until the owner adds it to the allowlist. Admin-level operations are only available if the linked WhatsApp account is already a group admin, confirmed against live group metadata. The account cannot promote itself.
+
+Group actions (direct-add/remove participant, change subject/description, announcement-only mode and group-info edit restrictions) require a per-action owner confirmation and a server-side policy check. Direct-add only: if WhatsApp privacy prevents adding a member, ETUZA skips that person and never sends an invitation link. Server-side Emergency Stop overrides approvals and blocks all group mutations. Actions and outcomes are recorded in the protected audit table, without message text or stored chat history.
+
+The Vercel WebSocket reuses the existing \`api/telegram-auth.js\` route to preserve the project’s serverless function count. Vercel Hobby connections have a 300-second maximum invocation duration, so Android schedules reconnects before the limit and restores encrypted session state. Live event monitoring still depends on the Android app being open and able to reconnect; it is not an always-on background worker. For continuous group monitoring while the phone app is closed, move the worker to an always-on host.
+
+The code is implemented but still requires a successful deployment, Android APK build, first real-device QR pairing, reconnect verification and carefully controlled test-group checks. See \`docs/whatsapp-group-agent.md\` for current implementation scope and verification checklist.
 
 ## Dynamic tool catalog and web search
 
