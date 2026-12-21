@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -86,7 +85,7 @@ class _DownloadManagerPageState extends State<DownloadManagerPage> {
   }
 
   String _fileName(HttpHeaders headers, Uri uri) {
-    final disposition = headers.value(HttpHeaders.contentDispositionHeader) ?? '';
+    final disposition = headers.value('content-disposition') ?? '';
     final extended = RegExp(r"filename\*=UTF-8''([^;]+)", caseSensitive: false).firstMatch(disposition);
     if (extended != null) {
       try { return _safeName(Uri.decodeComponent(extended.group(1)!)); } catch (_) {}
@@ -105,8 +104,9 @@ class _DownloadManagerPageState extends State<DownloadManagerPage> {
     if (raw.isEmpty) return;
     setState(() { _busy = true; _progress = null; _error = null; _notice = null; });
     try {
-      Uri? current = Uri.tryParse(raw);
-      if (current == null) throw Exception('URL si sahihi.');
+      final parsed = Uri.tryParse(raw);
+      if (parsed == null) throw Exception('URL si sahihi.');
+      var current = parsed;
       HttpClientResponse? result;
       for (var hop = 0; hop <= _maxRedirects; hop++) {
         current = await _validate(current);
