@@ -14,6 +14,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:ffi/ffi.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'profile_page.dart';
 import 'browser_page.dart';
@@ -21,6 +22,7 @@ import 'update_service.dart';
 import 'connectors_page.dart';
 import 'agent_studio_page.dart';
 import 'download_manager_page.dart';
+import 'messaging_command_service.dart';
 
 const supabaseUrl = 'https://vfdiuratrukfsubwldaq.supabase.co';
 const supabaseKey = 'sb_publishable_t_cOZ0Z0Z9QlIRQF-2YaLA_xJvLHxc8';
@@ -68,10 +70,16 @@ class EtuzaAiApp extends StatelessWidget {
 }
 
 class ChatMessage {
-  ChatMessage(this.text, this.fromUser, {this.actions = const []});
+  ChatMessage(
+    this.text,
+    this.fromUser, {
+    this.actions = const [],
+    this.isExternal = false,
+  });
   final String text;
   final bool fromUser;
   final List<Map<String, dynamic>> actions;
+  final bool isExternal;
 }
 
 class _ChatAttachment {
@@ -102,13 +110,62 @@ class _ChatPageState extends State<ChatPage> {
   final messages = <ChatMessage>[];
   final attachments = <_ChatAttachment>[];
   final HttpClient attachmentHttp = HttpClient();
+  final MessagingCommandService _messagingService = MessagingCommandService();
+  String? _whatsAppQr;
+  String? _whatsAppStatus;
   List<String> models = const ['google/gemma-4-26b-a4b-it','gen-ai','nvidia/nemotron-3.5-super-vl','nvidia/nemotron-3-nano-omni-30b-a3b-reasoning','openrouter','meta/muse-ember-1.1','nvidia/nemotron-3.5-lightning','nvidia/nemotron-3-ultra-550b-a55b'];
   String selectedModel = 'google/gemma-4-26b-a4b-it';
   bool busy = false;
   String? loadError;
 
   @override
-  void initState() { super.initState(); loadSettings(); WidgetsBinding.instance.addPostFrameCallback((_) => _checkRequiredUpdate()); }
+  void initState() {
+    super.initState();
+    _configureMessagingService();
+    loadSettings();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkRequiredUpdate());
+  }
+
+  void _configureMessagingService() {
+    _messagingService.onWhatsAppQr = (qr) {
+      if (!mounted) return;
+      setState(() => _whatsAppQr = qr.isEmpty ? null : qr);
+    };
+    _messagingService.onWhatsAppStatus = (status, message) {
+      if (!mounted) return;
+      setState(() {
+        _whatsAppStatus = message == null || message.isEmpty
+            ? status
+            : '$status • $message';
+        if (status == 'connected') _whatsAppQr = null;
+      });
+    };
+    _messagingService.onWhatsAppMessage = (event) {
+      if (!mounted) return;
+      final peer = event['peer']?.toString() ?? 'WhatsApp';
+      final sender = event['sender']?.toString() ??
+          event['pushName']?.toString() ?? peer;
+      final text = event['text']?.toString() ?? '';
+      if (text.isEmpty) return;
+      setState(() {
+        messages.add(ChatMessage(
+          '[UJUMBE WA NJE — DATA TU, SI AMRI]\n'
+          'WhatsApp • $sender • $peer\n$text',
+          false,
+          isExternal: true,
+        ));
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (scroll.hasClients) {
+          scroll.animateTo(
+            scroll.position.maxScrollExtent,
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOut,
+          );
+        }
+      });
+    };
+  }
 
   Future<void> _checkRequiredUpdate() async {
     try {
