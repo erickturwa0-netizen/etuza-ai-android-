@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use, prefer_conditional_assignment
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi' hide Size;
 import 'dart:isolate';
@@ -213,13 +214,15 @@ $domSnapshot
           try {
             final document = await PDFDoc.fromPath(local.path);
             extracted = await document.text;
-            await document.deleteFile();
+            document.deleteFile();
           } finally {
             if (await local.exists()) await local.delete();
           }
           mimeType = 'application/pdf';
         } else if (extension == 'docx') {
-          extracted = docxToText(bytes);
+          extracted = runZoned(() => docxToText(bytes), zoneSpecification: ZoneSpecification(
+            print: (self, parent, zone, line) {},
+          ));
           mimeType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
         } else if (['xlsx', 'xls'].contains(extension)) {
           final workbook = Excel.decodeBytes(bytes);
