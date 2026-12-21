@@ -356,7 +356,7 @@ class _ImageRecognitionPageState extends State<ImageRecognitionPage> {
                         : (value) => setState(() => _sendOriginalToCloud = value == true),
                     title: const Text('Tuma picha ya asili kwa Cloud Vision AI', style: TextStyle(fontSize: 12)),
                     subtitle: const Text(
-                      'Hiari. Picha itatumwa kwa ETUZA server/NVIDIA kwa uchambuzi wa kuona; bila kuchagua, AI itatumia tu labels na OCR zilizopatikana kwenye simu.',
+                      'Hiari. Picha itatumwa kwa ETUZA server/NVIDIA kwa uchambuzi wa kuona. Inahitaji NVIDIA_API_KEY kwenye Vercel; bila kuchagua, AI itatumia labels na OCR za simu.',
                       style: TextStyle(fontSize: 10, color: Colors.white70),
                     ),
                   ),
