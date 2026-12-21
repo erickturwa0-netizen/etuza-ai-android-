@@ -35,6 +35,7 @@ class _ImageRecognitionPageState extends State<ImageRecognitionPage> {
   List<ImageLabel> _labels = [];
   bool _recognizing = false;
   bool _askingAi = false;
+  bool _sendOriginalToCloud = false;
 
   @override
   void dispose() {
@@ -111,22 +112,20 @@ class _ImageRecognitionPageState extends State<ImageRecognitionPage> {
 
     final labelText = _labels
         .map((item) =>
-            '${item.label} (${(item.confidence * 100).toStringAsFixed(0)}%)')
+            '\${item.label} (\${(item.confidence * 100).toStringAsFixed(0)}%)')
         .join(', ');
     final question = _question.text.trim().isEmpty
         ? 'Eleza picha hii, ainisha vitu vinavyoonekana na fafanua maandishi yaliyotambuliwa.'
         : _question.text.trim();
     final prompt = [
       'You are ETUZA AI Vision Analyst.',
-      'An Android on-device image model and OCR have processed an image.',
-      'The original image has not been uploaded. Treat the extracted details as observations, not guaranteed facts.',
-      'Image file: ${_imageName ?? 'selected image'}',
-      'Image labels and confidence: ${labelText.isEmpty ? 'No labels detected' : labelText}',
-      'OCR text:',
+      'Image file: \${_imageName ?? 'selected image'}',
+      'On-device image labels and confidence: \${labelText.isEmpty ? 'No labels detected' : labelText}',
+      'On-device OCR text:',
       _recognizedText.isEmpty ? 'No readable text detected.' : _recognizedText,
       'User question: $question',
-      'Explain uncertainty. Do not invent objects or text that the on-device results do not support.',
-    ].join('\n');
+      'Explain uncertainty and distinguish observed evidence from inference.',
+    ].join('\\n');
 
     setState(() {
       _askingAi = true;
@@ -137,13 +136,38 @@ class _ImageRecognitionPageState extends State<ImageRecognitionPage> {
       final request = await _http.postUrl(Uri.parse(_visionAgentEndpoint));
       request.headers.set(
         HttpHeaders.authorizationHeader,
-        'Bearer ${session.accessToken}',
+        'Bearer \${session.accessToken}',
       );
       request.headers.contentType = ContentType.json;
-      request.add(utf8.encode(jsonEncode({
-        'agentAction': 'orchestrate',
-        'prompt': prompt,
-      })));
+      final payload = <String, dynamic>{};
+      if (_sendOriginalToCloud) {
+        final imageFile = File(_imagePath!);
+        final bytes = await imageFile.readAsBytes();
+        if (bytes.length > 2 * 1024 * 1024) {
+          throw Exception('Picha ya cloud vision lazima iwe chini ya 2 MB. Picha ya awali bado imechambuliwa kwenye simu.');
+        }
+        final extension = (_imageName ?? '').toLowerCase().split('.').last;
+        final mimeType = switch (extension) {
+          'jpg' || 'jpeg' => 'image/jpeg',
+          'png' => 'image/png',
+          'webp' => 'image/webp',
+          _ => throw Exception('Cloud vision inakubali JPG, PNG au WEBP pekee.'),
+        };
+        payload.addAll({
+          'text': prompt,
+          'attachments': [{
+            'name': _imageName ?? 'image',
+            'mimeType': mimeType,
+            'data': base64Encode(bytes),
+          }],
+        });
+      } else {
+        payload.addAll({
+          'agentAction': 'orchestrate',
+          'prompt': prompt,
+        });
+      }
+      request.add(utf8.encode(jsonEncode(payload)));
       final response = await request.close().timeout(
         const Duration(seconds: 190),
       );
@@ -321,6 +345,18 @@ class _ImageRecognitionPageState extends State<ImageRecognitionPage> {
                     decoration: const InputDecoration(
                       hintText: 'Mfano: Eleza error kwenye screenshot hii...',
                       border: OutlineInputBorder(),
+                    ),
+                  ),
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: _sendOriginalToCloud,
+                    onChanged: _askingAi
+                        ? null
+                        : (value) => setState(() => _sendOriginalToCloud = value == true),
+                    title: const Text('Tuma picha ya asili kwa Cloud Vision AI', style: TextStyle(fontSize: 12)),
+                    subtitle: const Text(
+                      'Hiari. Picha itatumwa kwa ETUZA server/NVIDIA kwa uchambuzi wa kuona; bila kuchagua, AI itatumia tu labels na OCR zilizopatikana kwenye simu.',
+                      style: TextStyle(fontSize: 10, color: Colors.white70),
                     ),
                   ),
                   const SizedBox(height: 10),
