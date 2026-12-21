@@ -1,5 +1,13 @@
 name: ETUZA AI PR Validation
 on:
+  push:
+    branches: [feature/etuza-subagents-cybersecurity]
+    paths:
+      - 'lib/**'
+      - 'rust/**'
+      - 'android/**'
+      - 'pubspec.yaml'
+      - '.github/workflows/command-runner-check.yml'
   pull_request:
     branches: [main]
     paths:
