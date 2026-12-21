@@ -342,7 +342,7 @@ $domSnapshot
       if (attachmentContext.isNotEmpty) {
         prompt += '\n\n[Maudhui yaliyosomwa kutoka kwenye mafaili]\n' + attachmentContext;
       }
-      if (prompt.length > 28000) prompt = prompt.substring(0, 28000) + '\n[Context imekatwa.]';
+      if (prompt.length > 18000) prompt = prompt.substring(0, 18000) + '\n[Context imekatwa kwenye herufi 18,000 ili kubaki ndani ya kikomo cha AI gateway.]';
 
       final images = outgoing.where((item) => item.isImage).toList();
       final result = images.isEmpty
