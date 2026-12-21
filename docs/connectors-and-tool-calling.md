@@ -1,45 +1,56 @@
 # ETUZA AI Connectors and Tool Calling
 
-## Overview
+## Telegram personal account
 
-The Android app has one Connectors section for Telegram and WhatsApp. The ETUZA Tools screen searches Composio's catalogue when a task is described, displays matching tool names and input schemas, and lets the user review JSON arguments before execution.
+ETUZA AI uses the personal Telegram MTProto session already supported by the ETUZA Tunnel Plus website. This is not a BotFather bot.
 
-The integration uses Composio's session API so the server does not load the complete app/tool catalogue into the Android app. Search and execution remain tied to the signed-in ETUZA anonymous Supabase user. Tool execution requires explicit confirmation in the app.
+1. Configure Telegram API ID and API HASH in ETUZA HUB → Telegram Account settings. Credentials are encrypted by the server.
+2. Open ETUZA AI → Connectors → Telegram Personal Account.
+3. Sign in with an ETUZA admin account. The existing \`api/telegram-auth.js\` endpoint requires \`app_metadata.role = admin\`.
+4. Enter the phone number in international format, including country code.
+5. Enter the Telegram login code. Enter the Telegram 2-Step Verification password if requested.
+6. After connection, open Telegram Account Tools to list chats, read the latest messages and send a message after explicit confirmation.
+
+The website and ETUZA AI currently share the one Telegram session stored in \`hub_telegram_settings\`. Disconnecting from ETUZA AI logs out that same account from ETUZA HUB too, and Telegram channel imports stop. The UI warns and asks for confirmation before disconnecting. A separate AI-only Telegram identity requires a separate encrypted session record.
+
+Never log, display or commit login codes, 2-Step Verification passwords, API HASH values or session strings. Message text is returned to the signed-in admin UI and is not written to usage logs.
+
+## WhatsApp Linked Device
+
+The requested account model is the owner's existing WhatsApp account linked through the official WhatsApp Linked Devices QR screen, not a separate bot number.
+
+The current WhatsApp Group Agent remains Demo Mode. It does not generate a real QR code, link a device, read chats or mutate groups. The repository's proposed Baileys transport is an unofficial WhatsApp Web protocol client, not an official Meta API. It can break when WhatsApp changes its protocol and may expose the account to restrictions.
+
+A live implementation needs a persistent Node.js runtime to keep the linked-device socket alive and store encrypted auth state. The Vercel serverless API does not provide that persistent worker. Do not display a fake QR code or claim the account is linked. A persistent worker host and its authorization/configuration are still required.
+
+For any later live operation, preserve existing safeguards: owner approval for consequential group actions, verify that the linked account is a member/admin before admin operations, direct-add only, skip privacy-restricted participants, never send invite links as a fallback, and keep an emergency stop and audit log.
+
+## Dynamic tool catalog and web search
+
+ETUZA Tools uses Composio's \`COMPOSIO_SEARCH_TOOLS\` meta-tool to discover actions on demand. The Android app does not load thousands of tool schemas at startup.
+
+The current Composio public catalog lists more than 2,500 toolkits, with different numbers of executable actions in each toolkit. The catalog changes over time; do not hardcode a claim that the total action count is exactly 4,000. Search by use case and show the actual tools returned by the connected catalog.
+
+The app includes quick searches for:
+- Website Search — dynamically discover an available web-search provider such as Exa, Tavily, Firecrawl or SerpAPI.
+- News Search — dynamically discover a current news-search action and return publication dates and URLs.
+- Scrape Website — discover Firecrawl, Apify or another suitable page-extraction action.
+- Deep Research — discover web search and page-content actions such as Exa search and content retrieval.
+
+Composio's \`COMPOSIO_SEARCH_TOOLS\` requires \`queries\` and a \`session\` context. It returns tool schemas, a plan and connection status. Search is performed again when the task changes. Tool execution requires the user to review the schema/arguments and confirm before an action runs.
 
 ## Required server configuration
 
-Add this server-only environment variable to the Vercel project etuza-tunnel-plus-web:
+Add the following server-only environment variable to the Vercel project \`etuza-tunnel-plus-web\`:
 
-- COMPOSIO_API_KEY — API key created from the Composio dashboard.
+- \`COMPOSIO_API_KEY\` — API key created from the Composio dashboard.
 
-Set it for Production (and Preview/Development if those environments are used). Do not use a VITE_ prefix, put the key in Flutter, or commit it to GitHub. The API returns COMPOSIO_NOT_CONFIGURED until this secret is present.
+Set it for Production (and Preview/Development if those environments are used). Do not use a \`VITE_\` prefix, put the key in Flutter, or commit it to GitHub. The API returns \`COMPOSIO_NOT_CONFIGURED\` until this secret is present.
 
-The existing api/ai-chat.js route handles both normal AI chat and agentAction requests. This intentionally keeps the Vercel Hobby project within its 12-serverless-function limit; do not add another API file for this feature without checking the plan's function limit.
+The existing \`api/ai-chat.js\` route handles normal AI chat and Composio \`agentAction\` requests. The existing \`api/telegram-auth.js\` route also handles Telegram account tools, reusing the Telegram account session. This avoids adding new serverless routes. The two ETUZA Tunnel SOCKS5 proxy API routes and existing proxy functionality are preserved.
 
-## Telegram setup
+## Tool approvals and privacy
 
-1. Open Telegram and talk to @BotFather.
-2. Create a bot with /newbot and copy the bot token.
-3. In ETUZA AI, open Connectors → Telegram Bot → Unganisha Telegram.
-4. In the Composio dashboard, create an Auth Config for the Telegram toolkit using the API Key authentication type. This is a one-time project setup.
-5. The app opens the Composio Telegram connection page. Complete the Telegram API-key connection there. The bot token belongs in that secure connection form, never in an ETUZA chat or source file.
-6. Add the bot to the group or channel it should work with. Grant only the permissions it needs.
+Search tools are read-only unless their selected action says otherwise. Sending messages, changing records, deleting data or taking other externally visible actions requires explicit confirmation in ETUZA AI. Never treat HTTP 200 alone as proof that an external action succeeded; inspect the tool result status.
 
-This connector controls a Telegram bot, not the user's personal Telegram account. What the bot can read or change depends on which chats it joins and the rights it is granted.
-
-## Tool calling
-
-Search with a plain-language task such as: send a Telegram message to my group. Composio returns matching tools and their input schema. Select one, enter the required JSON arguments, review them, and confirm before running. A completed result is shown in ETUZA AI.
-
-Search dynamically rather than loading all integrations at startup. Never treat a successful HTTP response alone as proof that an external action succeeded; the API checks the tool result state.
-
-## WhatsApp status
-
-The existing WhatsApp Group Agent screen remains available under Connectors. It is still Demo Mode: live WhatsApp pairing and transport are not included in this Composio Telegram change.
-
-## Important limits
-
-- Telegram Bot API is not the same as logging in as a personal Telegram user.
-- Bots must be added to relevant groups/channels and need the permissions required for the selected action.
-- Some integrations or actions may require separate account authorization.
-- Destructive or outward-facing tool calls should be reviewed before execution.
+Some Composio actions require a connected third-party account or provider API key. Instant tools may also consume Composio balance; check current pricing and account balance before high-volume use.
