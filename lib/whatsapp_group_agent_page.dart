@@ -27,6 +27,7 @@ class _WhatsAppGroupAgentPageState extends State<WhatsAppGroupAgentPage>
   WebSocket? _socket;
   StreamSubscription<dynamic>? _socketSubscription;
   Timer? _reconnectTimer;
+  Timer? _heartbeatTimer;
 
   bool _checking = true;
   bool _isAdmin = false;
@@ -56,6 +57,7 @@ class _WhatsAppGroupAgentPageState extends State<WhatsAppGroupAgentPage>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _reconnectTimer?.cancel();
+    _heartbeatTimer?.cancel();
     _socketSubscription?.cancel();
     try {
       _socket?.close(WebSocket.normalClosure, 'ETUZA page closed');
@@ -156,6 +158,12 @@ class _WhatsAppGroupAgentPageState extends State<WhatsAppGroupAgentPage>
         return;
       }
       _socket = socket;
+      _heartbeatTimer?.cancel();
+      _heartbeatTimer = Timer.periodic(const Duration(seconds: 25), (_) {
+        if (_socket?.readyState == WebSocket.open) {
+          _send({'type': 'ping'});
+        }
+      });
       _socketSubscription = socket.listen(
         _handleSocketMessage,
         onError: (Object error) {
@@ -200,6 +208,8 @@ class _WhatsAppGroupAgentPageState extends State<WhatsAppGroupAgentPage>
         _log('WhatsApp imetoa QR mpya ya pairing.');
         return;
       }
+
+      if (type == 'heartbeat' || type == 'pong') return;
 
       if (type == 'status') {
         final next = data['status']?.toString() ?? 'disconnected';
@@ -282,9 +292,14 @@ class _WhatsAppGroupAgentPageState extends State<WhatsAppGroupAgentPage>
       if (type == 'error') {
         final code = data['code']?.toString() ?? '';
         final text = data['message']?.toString() ?? 'Ombi limeshindwa.';
-        if (code == 'SESSION_ALREADY_ACTIVE') {
+        if ({
+          'SESSION_ALREADY_ACTIVE',
+          'WHATSAPP_ENCRYPTION_NOT_CONFIGURED',
+          'WHATSAPP_DATABASE_NOT_CONFIGURED',
+        }.contains(code)) {
           _wantsConnection = false;
           _reconnectTimer?.cancel();
+          _heartbeatTimer?.cancel();
         }
         setState(() {
           _error = text;
@@ -312,6 +327,8 @@ class _WhatsAppGroupAgentPageState extends State<WhatsAppGroupAgentPage>
   void _handleSocketClosed() {
     _socketSubscription = null;
     _socket = null;
+    _heartbeatTimer?.cancel();
+    _heartbeatTimer = null;
     _reconnectTimer?.cancel();
     _reconnectTimer = null;
     if (!mounted) return;
@@ -354,6 +371,8 @@ class _WhatsAppGroupAgentPageState extends State<WhatsAppGroupAgentPage>
     _wantsConnection = false;
     _reconnectTimer?.cancel();
     _reconnectTimer = null;
+    _heartbeatTimer?.cancel();
+    _heartbeatTimer = null;
     _send({'type': 'disconnect'});
     await Future.delayed(const Duration(milliseconds: 250));
     try {
@@ -377,6 +396,8 @@ class _WhatsAppGroupAgentPageState extends State<WhatsAppGroupAgentPage>
     if (!approved) return;
     _wantsConnection = false;
     _reconnectTimer?.cancel();
+    _heartbeatTimer?.cancel();
+    _heartbeatTimer = null;
     _send({'type': 'unlink', 'confirmed': true});
     await Future.delayed(const Duration(milliseconds: 400));
     try {
