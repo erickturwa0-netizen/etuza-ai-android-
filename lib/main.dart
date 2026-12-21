@@ -7,7 +7,7 @@ import 'dart:isolate';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
-import 'package:pdf_text/pdf_text.dart';
+import 'package:read_pdf_text/read_pdf_text.dart';
 import 'package:docx_to_text/docx_to_text.dart';
 import 'package:excel/excel.dart';
 import 'package:path_provider/path_provider.dart';
@@ -179,9 +179,9 @@ $domSnapshot
         if (attachments.length + newItems.length >= 4) {
           throw Exception('Unaweza kuambatanisha mafaili yasiyozidi manne kwa ujumbe mmoja.');
         }
-        final knownLength = file.lengthSync() ?? await file.length();
-        if (knownLength == null || knownLength > 12 * 1024 * 1024) {
-          throw Exception(file.name + ' imezidi 12 MB au ukubwa wake haujulikani.');
+        final knownLength = file.size;
+        if (knownLength > 12 * 1024 * 1024) {
+          throw Exception(file.name + ' imezidi 12 MB.');
         }
         final bytes = await file.readAsBytes();
         if (bytes.isEmpty) continue;
@@ -216,9 +216,7 @@ $domSnapshot
               DateTime.now().microsecondsSinceEpoch.toString() + '.pdf');
           await local.writeAsBytes(bytes, flush: true);
           try {
-            final document = await PDFDoc.fromPath(local.path);
-            extracted = await document.text;
-            document.deleteFile();
+            extracted = await ReadPdfText.getPDFtext(local.path);
           } finally {
             if (await local.exists()) await local.delete();
           }
