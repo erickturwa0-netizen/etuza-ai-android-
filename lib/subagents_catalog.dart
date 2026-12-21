@@ -86,6 +86,15 @@ const etuzaSubagents = <EtuzaSubagent>[
   EtuzaSubagent('cloud_security','Cloud Security Agent','Cybersecurity & Ethical Hacking','Hukagua mipangilio ya VPS/cloud na ruhusa.',safety:'owned_assets'),
   EtuzaSubagent('incident_response','Incident Response Agent','Cybersecurity & Ethical Hacking','Husaidia kuchunguza tukio na hatua za containment/recovery.',safety:'defensive'),
   EtuzaSubagent('security_report','Security Report Agent','Cybersecurity & Ethical Hacking','Huandaa ripoti ya findings, ushahidi na remediation.',safety:'defensive'),
+  // Networking & tunnel engineering
+  EtuzaSubagent('network_architect','Network Architect','Networking & Tunnel Engineering','Huchambua routing, DNS, MTU, latency na network topology.' ,safety:'owned_assets'),
+  EtuzaSubagent('isp_analyst','ISP Analyst','Networking & Tunnel Engineering','Huchambua ISP, ASN na aina ya connection kwa public IP iliyoruhusiwa.',safety:'standard'),
+  EtuzaSubagent('dns_diagnostics','DNS Diagnostics Agent','Networking & Tunnel Engineering','Hukagua DNS resolvers, UDP/TCP reachability na majibu ya DNS.',safety:'owned_assets'),
+  EtuzaSubagent('port_scan_analyst','Port Scan Analyst','Networking & Tunnel Engineering','Hutafsiri TCP connect scan za host moja zilizoidhinishwa.',safety:'authorized_scope'),
+  EtuzaSubagent('firewall_auditor','Firewall Auditor','Networking & Tunnel Engineering','Hukagua firewall rules na exposure kwenye mifumo inayomilikiwa.',safety:'owned_assets'),
+  EtuzaSubagent('vpn_protocol_engineer','VPN Protocol Engineer','Networking & Tunnel Engineering','Hulinganisha protocols na mahitaji ya client/server bila kudai unsupported engines.',safety:'standard'),
+  EtuzaSubagent('tunnel_selector','Tunnel Selector','Networking & Tunnel Engineering','Hupendekeza tunnel candidate kwa ushahidi wa ISP, DNS, TCP/TLS na server probes.',safety:'standard'),
+  EtuzaSubagent('wireless_security','Wireless Security Agent','Networking & Tunnel Engineering','Hukagua usalama wa Wi-Fi kwenye network inayomilikiwa.',safety:'authorized_scope'),
 ];
 
 const etuzaSupervisorRoles = <String>[
@@ -114,7 +123,7 @@ class _SubagentsCatalogPageState extends State<SubagentsCatalogPage> {
   Future<void> runAgents() async {
     final prompt = task.text.trim();
     if (prompt.isEmpty || running) return;
-    final cyber = RegExp(r'hack|cyber|pentest|vulnerab|nmap|port scan|malware|security test',caseSensitive:false).hasMatch(prompt);
+    final cyber = RegExp(r'hack|cyber|pentest|vulnerab|nmap|port scan|network scan|firewall audit|wireless security test|malware|security test',caseSensitive:false).hasMatch(prompt);
     if (cyber && (!authorized || scope.text.trim().isEmpty)) {
       setState(() => error = 'Kwa cybersecurity, taja asset unayomiliki/umepewa ruhusa na thibitisha ruhusa.');
       return;
