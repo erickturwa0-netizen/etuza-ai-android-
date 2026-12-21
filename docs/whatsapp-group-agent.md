@@ -8,7 +8,14 @@ Status: foundation scaffold; mock-only. No WhatsApp account is linked and no mes
 - Change group name and description.
 - Restrict sending messages to admins, then restore all-participant messaging.
 - Restrict group-info edits to admins, then restore participant editing where supported.
+- Detect and log participant join and leave events, including who joined/left and the group identifier.
 - Read group metadata and participant/admin roles; audit proposed and completed actions.
+
+## Join/leave event monitoring
+
+The event normalizer in `src/group-events.mjs` accepts mock participant-update events and emits normalized `member_joined` / `member_left` records. It handles multiple participants in one event and ignores unsupported event types or incomplete records. A future Baileys adapter must translate the actual library event payload into this normalized shape; the live adapter is not connected yet.
+
+Join/leave detection can be automatic. Notifications or welcome/goodbye messages should be separately configurable; automatic public replies are off by default to avoid unwanted messages. Historical membership changes before the account is linked cannot be reconstructed reliably.
 
 ## Safety and execution policy
 
@@ -40,7 +47,7 @@ The linked account must be a group admin for admin-only operations. Actual suppo
 
 ## Local mock tests
 
-Run `npm test` from `server/whatsapp-agent`. Tests cover policy decisions only; they do not connect to WhatsApp or mutate a real group.
+Run `npm test` from `server/whatsapp-agent`. Tests cover policy decisions and normalized membership events; they do not connect to WhatsApp or mutate a real group.
 
 ## Not yet implemented
 
