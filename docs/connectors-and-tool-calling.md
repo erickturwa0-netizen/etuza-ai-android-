@@ -60,3 +60,22 @@ The existing \`api/ai-chat.js\` route handles normal AI chat and Composio \`agen
 Search tools are read-only unless their selected action says otherwise. Sending messages, changing records, deleting data or taking other externally visible actions requires explicit confirmation in ETUZA AI. Never treat HTTP 200 alone as proof that an external action succeeded; inspect the tool result status.
 
 Some Composio actions require a connected third-party account or provider API key. Instant tools may also consume Composio balance; check current pricing and account balance before high-volume use.
+
+
+## Chat-driven personal account actions (implementation branch)
+
+The main ETUZA AI chat now has a messaging planner path: the user describes an account task in natural language, the planner selects an allowlisted WhatsApp or Telegram operation, and the chat renders action cards. Read-only cards can run directly; account changes and outgoing messages require a separate confirmation in the chat. The backend checks the ETUZA Admin role and the connected account session again before execution.
+
+Initial supported Telegram actions: get profile, list dialogs/contacts, read recent messages, send a message, change first/last name or bio, change username, set/remove profile photo, change group/channel title and photo, mark read, pin a message and edit a message.
+
+Initial supported WhatsApp actions: get profile, change profile name/About/photo, list groups, send a message to an explicitly named contact or group, rename a group, change group description, add/remove one participant and change group announcement/info-edit settings. Group mutation still requires the existing allowlist, actual group-admin role, owner confirmation and Emergency Stop policy.
+
+Image actions use a JPG, PNG or WEBP attachment selected in the chat. The app forwards the selected image only for the requested photo action, with a 2 MB per-image limit.
+
+Important limits:
+- This implementation is in a feature branch and has not yet passed a full deployed end-to-end account test.
+- Telegram inbox/dialog and recent-message retrieval is supported through the personal MTProto session.
+- WhatsApp persistent inbox history/chat listing is not yet implemented. The current WhatsApp one-shot action worker can send messages and manage profile/groups, but does not yet retain or browse all private conversations. A protected message-store schema and a message ingestion worker are required.
+- Scheduled or repeating account commands that continue after the phone app closes are not yet implemented. They require a separate persisted schedule/job schema and a server-side worker/cron. No background task should be claimed until that infrastructure is approved, deployed and tested.
+- WhatsApp uses Baileys, an unofficial WhatsApp Web protocol client, not an official Meta API. It may break or face account restrictions if WhatsApp changes its protocol.
+- No account deletion, session export, mass unsolicited messaging, or privacy bypass action is exposed.
