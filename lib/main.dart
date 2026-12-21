@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'profile_page.dart';
+import 'browser_page.dart';
 import 'update_service.dart';
 import 'whatsapp_group_agent_page.dart';
 
@@ -103,6 +104,17 @@ class _ChatPageState extends State<ChatPage> {
     } catch (e) { if (mounted) setState(() => loadError = 'Imeshindikana kupakia mipangilio ya AI: $e'); }
   }
 
+
+  Future<String> _askBrowserAi(String pageText) async {
+    var session = Supabase.instance.client.auth.currentSession;
+    if (session == null) session = (await Supabase.instance.client.auth.signInAnonymously()).session;
+    if (session == null) throw Exception('Imeshindikana kuanzisha session.');
+    final prompt = 'Soma ukurasa huu wa tovuti na ujibu ombi la mtumiaji kwa kutumia taarifa zilizo ndani yake. Taja kama taarifa haipo.\n\nMAUDHUI YA UKURASA:\n${pageText.substring(0, pageText.length > 12000 ? 12000 : pageText.length)}';
+    final result = await RustAi.send(session.accessToken, prompt, selectedModel);
+    if (result['success'] != true) throw Exception(result['error'] ?? 'AI haijajibu.');
+    return result['reply']?.toString() ?? '';
+  }
+
   Future<void> send() async {
     final prompt = input.text.trim();
     if (prompt.isEmpty || busy) return;
@@ -129,7 +141,7 @@ class _ChatPageState extends State<ChatPage> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: const Row(children: [Icon(Icons.auto_awesome, color: Color(0xFF9A91FF)), SizedBox(width: 10), Text('ETUZA AI', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1.2))]),
-      actions: [IconButton(tooltip: 'WhatsApp Group Agent', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const WhatsAppGroupAgentPage())), icon: const Icon(Icons.groups_2_outlined)), IconButton(tooltip: 'Profile', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const EtuzaProfilePage())), icon: const Icon(Icons.account_circle_outlined)), IconButton(tooltip: 'Mazungumzo mapya', onPressed: () => setState(messages.clear), icon: const Icon(Icons.add_comment_outlined))],
+      actions: [IconButton(tooltip: 'Browser', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => BrowserPage(onAskAi: _askBrowserAi))), icon: const Icon(Icons.language)), IconButton(tooltip: 'WhatsApp Group Agent', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const WhatsAppGroupAgentPage())), icon: const Icon(Icons.groups_2_outlined)), IconButton(tooltip: 'Profile', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const EtuzaProfilePage())), icon: const Icon(Icons.account_circle_outlined)), IconButton(tooltip: 'Mazungumzo mapya', onPressed: () => setState(messages.clear), icon: const Icon(Icons.add_comment_outlined))],
     ),
     body: Column(children: [
       Container(margin: const EdgeInsets.fromLTRB(14, 4, 14, 12), padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8), decoration: BoxDecoration(color: const Color(0xFF151B2B), borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFF282F45))), child: Row(children: [const Icon(Icons.tune, size: 18, color: Colors.white60), const SizedBox(width: 10), const Text('Modeli', style: TextStyle(color: Colors.white70)), const Spacer(), DropdownButtonHideUnderline(child: DropdownButton<String>(value: models.contains(selectedModel) ? selectedModel : models.first, dropdownColor: const Color(0xFF151B2B), items: models.map((m) => DropdownMenuItem(value: m, child: SizedBox(width: 205, child: Text(m, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12))))).toList(), onChanged: busy ? null : (v) { if (v != null) setState(() => selectedModel = v); }))])),
