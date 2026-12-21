@@ -21,8 +21,9 @@ The existing api/ai-chat.js route handles both normal AI chat and agentAction re
 1. Open Telegram and talk to @BotFather.
 2. Create a bot with /newbot and copy the bot token.
 3. In ETUZA AI, open Connectors → Telegram Bot → Unganisha Telegram.
-4. The app opens the Composio Telegram connection page. Complete the Telegram API-key connection there. The bot token belongs in that secure connection form, never in an ETUZA chat or source file.
-5. Add the bot to the group or channel it should work with. Grant only the permissions it needs.
+4. In the Composio dashboard, create an Auth Config for the Telegram toolkit using the API Key authentication type. This is a one-time project setup.
+5. The app opens the Composio Telegram connection page. Complete the Telegram API-key connection there. The bot token belongs in that secure connection form, never in an ETUZA chat or source file.
+6. Add the bot to the group or channel it should work with. Grant only the permissions it needs.
 
 This connector controls a Telegram bot, not the user's personal Telegram account. What the bot can read or change depends on which chats it joins and the rights it is granted.
 
