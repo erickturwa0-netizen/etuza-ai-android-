@@ -1,4 +1,4 @@
-// ignore_for_file: deprecated_member_use
+// ignore_for_file: deprecated_member_use, prefer_conditional_assignment, prefer_interpolation_to_compose_strings
 
 import 'dart:convert';
 import 'dart:io';
