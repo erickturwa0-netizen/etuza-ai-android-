@@ -103,7 +103,7 @@ class _BrowserPageState extends State<BrowserPage> {
             children: [
               const Row(children: [Icon(Icons.auto_awesome, color: Color(0xFF9A91FF)), SizedBox(width: 8), Text('ETUZA AI • Browser', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17))]),
               const SizedBox(height: 14),
-              Flexible(child: SingleChildScrollView(child: SelectableText(aiReply ?? '', style: const TextStyle(height: 1.5)))),
+              ConstrainedBox(constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.55), child: SingleChildScrollView(child: SelectableText(aiReply ?? '', style: const TextStyle(height: 1.5)))),
             ],
           ),
         ),
@@ -140,7 +140,7 @@ class _BrowserPageState extends State<BrowserPage> {
             ),
           )),
           const SizedBox(width: 8),
-          IconButton.filled(onPressed: navigate, icon: const Icon(Icons.arrow_go)),
+          IconButton.filled(onPressed: navigate, icon: const Icon(Icons.arrow_forward)),
         ]),
       ),
       if (loading) LinearProgressIndicator(value: progress == 0 ? null : progress / 100, minHeight: 2),
