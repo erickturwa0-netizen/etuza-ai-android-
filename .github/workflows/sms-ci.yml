@@ -1,5 +1,12 @@
 name: ETUZA AI SMS Assistant CI
 on:
+  push:
+    branches: [feature/sms-assistant-foundation]
+    paths:
+      - 'lib/**'
+      - 'android/**'
+      - 'pubspec.yaml'
+      - '.github/workflows/sms-ci.yml'
   pull_request:
     branches: [main]
     paths:
