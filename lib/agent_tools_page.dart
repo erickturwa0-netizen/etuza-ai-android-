@@ -431,7 +431,6 @@ class _AgentToolsPageState extends State<AgentToolsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final id = sessionId;
     return Scaffold(
       appBar: AppBar(
         title: const Text('ETUZA Tools',
