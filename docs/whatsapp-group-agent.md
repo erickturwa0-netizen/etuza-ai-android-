@@ -4,6 +4,9 @@ Status: foundation scaffold; mock-only. No WhatsApp account is linked and no mes
 
 ## Requested group controls
 
+- Add participants by direct group-add only when WhatsApp accepts the add.
+- If WhatsApp reports that a person's privacy settings prevent direct addition, skip that person. **Never generate, fetch, or send an invitation link** as a fallback.
+- Record successful additions, privacy-restricted skips, and other failures separately.
 - Remove a participant (subject to admin rights; removal is not a permanent platform-wide ban).
 - Change group name and description.
 - Restrict sending messages to admins, then restore all-participant messaging.
@@ -28,11 +31,15 @@ The event normalizer in `src/group-events.mjs` accepts mock participant-update e
 
 Join/leave detection can be automatic. Notifications or welcome/goodbye messages should be separately configurable; automatic public replies are off by default to avoid unwanted messages. Historical membership changes before the account is linked cannot be reconstructed reliably.
 
+## Privacy-respecting participant addition
+
+`src/group-invite.mjs` is a pure workflow planner and outcome classifier. It supports direct-add attempts only. The future adapter must translate WhatsApp's response into `added`, `privacy_restricted`, or `failed`. A privacy-restricted result is recorded as skipped; no invite link is created or sent. The module does not try to infer privacy state before WhatsApp responds, and it has no live transport yet.
+
 ## Safety and execution policy
 
 The selected transport is Baileys for an existing WhatsApp account. Baileys is an unofficial WhatsApp Web protocol client, not an official Meta API. It can break when WhatsApp changes its protocol and may expose the account to restrictions. Do not describe this automation as officially authorized by Meta.
 
-The first release runs in mock mode only. Internal event classification and logging may run automatically. Externally visible or consequential group actions (participant removal, name/description change, announcement-only mode, permission changes, joining a group, or requesting admin promotion) require explicit owner approval before an adapter executes them. No bulk unsolicited messaging.
+The first release runs in mock mode only. Internal event classification and logging may run automatically. Externally visible or consequential group actions (participant addition/removal, name/description change, announcement-only mode, permission changes, joining a group, or requesting admin promotion) require explicit owner approval before an adapter executes them. No bulk unsolicited messaging.
 
 The linked account must be a group admin for admin-only operations. Actual support depends on WhatsApp's current protocol and the account's privileges. Prior group history is not guaranteed to be available. Message plaintext is visible to the linked-device service after decryption; minimize retention and protect access.
 
@@ -49,6 +56,7 @@ The linked account must be a group admin for admin-only operations. Actual suppo
 | Command | Operation | Default |
 |---|---|---|
 | select group | choose from accessible groups | owner selection |
+| add participant | direct add only | approval required; privacy-restricted members skipped, no link |
 | add bot to group | request/invite selected identity | existing admin action + owner approval |
 | make bot admin | request promotion | existing admin promotes; role must be verified |
 | ban/remove member | remove participant | approval required |
@@ -61,8 +69,8 @@ The linked account must be a group admin for admin-only operations. Actual suppo
 
 ## Local mock tests
 
-Run `npm test` from `server/whatsapp-agent`. Tests cover policy decisions, normalized membership events and group-selection planning; they do not connect to WhatsApp or mutate a real group.
+Run `npm test` from `server/whatsapp-agent`. Tests cover policy decisions, normalized membership events, group-selection planning, and direct-add outcome handling; they do not connect to WhatsApp or mutate a real group.
 
 ## Not yet implemented
 
-No QR/pairing flow, Baileys socket, live group discovery, group invitation, admin promotion, live group mutation, deployment or APK release. LangGraph orchestration and Supabase persistence remain later integration steps.
+No QR/pairing flow, Baileys socket, live group discovery, live direct-add, admin promotion, live group mutation, deployment or APK release. LangGraph orchestration and Supabase persistence remain later integration steps.
