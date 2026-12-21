@@ -326,7 +326,12 @@ $domSnapshot
     caseSensitive: false,
   ).hasMatch(prompt);
 
-  bool _isMemorySaveIntent(String prompt) => RegExp(
+  bool _isScheduleManageIntent(String prompt) => RegExp(
+    r'ratiba zangu|onyesha ratiba|list schedules|pause schedule|simamisha ratiba|futa ratiba|cancel schedule|endelea na ratiba|resume schedule',
+    caseSensitive: false,
+  ).hasMatch(prompt);
+
+    bool _isMemorySaveIntent(String prompt) => RegExp(
     r'^\s*(kumbuka (kwamba|kuwa|hili|hii|haya)|hifadhi (hili|hii|kwenye memory)|remember (this|that)|save (this|to memory))',
     caseSensitive: false,
   ).hasMatch(prompt);
@@ -455,7 +460,68 @@ $domSnapshot
         '\\nRatiba ID: ' + (task['id']?.toString() ?? '');
   }
 
-  String _recentConversationContext() {
+  Future<String> _manageSchedules(String token, String prompt) async {
+    final response = await _postAgentJson(scheduleGateway, token, {
+      'agentAction': 'schedule_list',
+    });
+    final tasks = (response['tasks'] as List? ?? [])
+        .whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList();
+    if (tasks.isEmpty) return 'Bado hujaweka ratiba yoyote kwenye ETUZA AI.';
+    final lower = prompt.toLowerCase();
+    final wantsPause = lower.contains('simamisha') || lower.contains('pause');
+    final wantsResume = lower.contains('endelea') || lower.contains('resume');
+    final wantsCancel = lower.contains('futa') || lower.contains('cancel');
+    if (!wantsPause && !wantsResume && !wantsCancel) {
+      final lines = tasks.take(20).map((task) =>
+        '• ' + (task['title']?.toString() ?? 'Ratiba') +
+        ' — ' + (task['status']?.toString() ?? 'unknown') +
+        ' — ' + (task['next_run_at']?.toString() ?? 'muda haujapangwa')
+      ).join('\\n');
+      final runs = (response['runs'] as List? ?? []).whereType<Map>().take(5).map((run) =>
+        '• ' + (run['status']?.toString() ?? 'run') +
+        ' — ' + (run['created_at']?.toString() ?? '')
+      ).join('\\n');
+      return 'Ratiba zako (' + tasks.length.toString() + '):\\n' + lines +
+          (runs.isEmpty ? '' : '\\n\\nKazi za hivi karibuni:\\n' + runs);
+    }
+    final candidates = tasks.where((task) =>
+      wantsPause ? task['status'] == 'active' :
+      wantsResume ? task['status'] == 'paused' :
+      task['status'] != 'cancelled'
+    ).toList();
+    final matched = candidates.where((task) {
+      final title = (task['title']?.toString() ?? '').toLowerCase();
+      return title.isNotEmpty && (lower.contains(title) || title.split(RegExp(r'\\s+')).where((word) => word.length > 3).any(lower.contains));
+    }).toList();
+    final selected = matched.length == 1 ? matched.first : candidates.length == 1 ? candidates.first : null;
+    if (selected == null) {
+      final names = candidates.take(20).map((task) => task['title']?.toString() ?? 'Ratiba').join(', ');
+      return 'Sijaweza kutambua ratiba moja kwa uhakika. Taja jina lake kamili. Ratiba zilizopo: ' + names;
+    }
+    final action = wantsPause ? 'pause' : wantsResume ? 'resume' : 'cancel';
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Thibitisha mabadiliko ya ratiba'),
+        content: Text((action == 'pause' ? 'Simamisha' : action == 'resume' ? 'Endeleza' : 'Futa') +
+          ' ratiba: ' + (selected['title']?.toString() ?? '') + '?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Ghairi')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Thibitisha')),
+        ],
+      ),
+    );
+    if (accepted != true) return 'Hakuna mabadiliko yaliyofanywa kwenye ratiba.';
+    final changed = await _postAgentJson(scheduleGateway, token, {
+      'agentAction': 'schedule_' + action,
+      'id': selected['id'],
+    });
+    final task = changed['task'] is Map ? changed['task'] as Map : const {};
+    return 'Ratiba ' + (task['title']?.toString() ?? '') +
+      (action == 'pause' ? ' imesimamishwa.' : action == 'resume' ? ' imeendelezwa.' : ' imefutwa.');
+  }
+
+    String _recentConversationContext() {
     final recent = messages.length > 32
         ? messages.sublist(messages.length - 32)
         : messages;
@@ -689,6 +755,9 @@ $domSnapshot
       if (_isMemorySaveIntent(rawPrompt)) {
         final saved = await _saveChatMemory(session.accessToken, rawPrompt);
         if (mounted) setState(() => messages.add(ChatMessage(saved, false)));
+      } else if (_isScheduleManageIntent(rawPrompt)) {
+        final result = await _manageSchedules(session.accessToken, rawPrompt);
+        if (mounted) setState(() => messages.add(ChatMessage(result, false)));
       } else if (_isScheduleIntent(rawPrompt)) {
         final result = await _planAndCreateSchedule(session.accessToken, rawPrompt);
         if (mounted) setState(() => messages.add(ChatMessage(result, false)));
