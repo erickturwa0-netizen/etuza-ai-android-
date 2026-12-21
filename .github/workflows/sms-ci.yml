@@ -1,0 +1,37 @@
+name: ETUZA AI SMS Assistant CI
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'lib/**'
+      - 'android/**'
+      - 'pubspec.yaml'
+      - '.github/workflows/sms-ci.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  analyze-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Generate Android Gradle wrapper
+        run: |
+          flutter create --project-name etuza_template --platforms=android --org com.etuza /tmp/etuza-template
+          mkdir -p android/gradle
+          cp -a /tmp/etuza-template/android/gradle/wrapper android/gradle/
+          cp /tmp/etuza-template/android/gradlew android/gradlew
+          chmod +x android/gradlew
+      - run: flutter pub get
+      - run: flutter analyze
+      - name: Run Android unit tests
+        run: cd android && ./gradlew test
