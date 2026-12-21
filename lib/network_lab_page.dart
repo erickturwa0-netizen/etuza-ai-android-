@@ -854,7 +854,7 @@ class _NetworkLabPageState extends State<NetworkLabPage> {
                         onTap: () => _applySelectedProfile(item['id']?.toString()),
                         title: Text(name),
                         subtitle: Text(
-                          '$type • DNS: \${dns ? 'OK' : 'No'} • SSH: \${ssh ? 'OK' : 'No'}',
+                          '$type • DNS: ${dns ? 'OK' : 'No'} • SSH: ${ssh ? 'OK' : 'No'}',
                         ),
                         trailing: Text(
                           status,
