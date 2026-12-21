@@ -123,11 +123,11 @@ class _SubagentsCatalogPageState extends State<SubagentsCatalogPage> {
     if (session == null) { setState(() => error = 'Admin session haipo. Ingia tena.'); return; }
     setState(() { running = true; error = null; result = null; });
     try {
-      final req = await http.postUrl(Uri.parse('https://etuza-tunnel-plus-web.vercel.app/api/agent-orchestrator'));
+      final req = await http.postUrl(Uri.parse('https://etuza-tunnel-plus-web.vercel.app/api/ai-chat'));
       req.headers.set(HttpHeaders.authorizationHeader,'Bearer ${session.accessToken}');
       req.headers.contentType = ContentType.json;
       req.add(utf8.encode(jsonEncode({
-        'prompt':prompt,
+        'agentAction':'orchestrate',\n        'prompt':prompt,
         if (cyber) 'authorizedScope':scope.text.trim(),
         if (cyber) 'authorizationConfirmed':authorized,
       })));
