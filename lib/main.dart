@@ -516,7 +516,7 @@ $domSnapshot
     final state = action['state']?.toString() ?? 'pending';
     if (state == 'running' || state == 'succeeded') return;
 
-    if (action['operation'] == 'update_profile_photo') {
+    if (action['operation'] == 'update_profile_picture') {
       final args = action['arguments'] is Map
           ? Map<String, dynamic>.from(action['arguments'] as Map)
           : <String, dynamic>{};
@@ -645,10 +645,10 @@ $domSnapshot
             .whereType<Map>()
             .map((item) => Map<String, dynamic>.from(item))
             .toList();
-        if (actions.any((item) => item['operation'] == 'update_profile_photo') &&
+        if (actions.any((item) => item['operation'] == 'update_profile_picture') &&
             images.isNotEmpty) {
           final image = images.first;
-          for (final item in actions.where((a) => a['operation'] == 'update_profile_photo')) {
+          for (final item in actions.where((a) => a['operation'] == 'update_profile_picture')) {
             final args = item['arguments'] is Map
                 ? Map<String, dynamic>.from(item['arguments'] as Map)
                 : <String, dynamic>{};
