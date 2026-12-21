@@ -112,20 +112,20 @@ class _ImageRecognitionPageState extends State<ImageRecognitionPage> {
 
     final labelText = _labels
         .map((item) =>
-            '\${item.label} (\${(item.confidence * 100).toStringAsFixed(0)}%)')
+            '${item.label} (${(item.confidence * 100).toStringAsFixed(0)}%)')
         .join(', ');
     final question = _question.text.trim().isEmpty
         ? 'Eleza picha hii, ainisha vitu vinavyoonekana na fafanua maandishi yaliyotambuliwa.'
         : _question.text.trim();
     final prompt = [
       'You are ETUZA AI Vision Analyst.',
-      'Image file: \${_imageName ?? 'selected image'}',
-      'On-device image labels and confidence: \${labelText.isEmpty ? 'No labels detected' : labelText}',
+      'Image file: ${_imageName ?? 'selected image'}',
+      'On-device image labels and confidence: ${labelText.isEmpty ? 'No labels detected' : labelText}',
       'On-device OCR text:',
       _recognizedText.isEmpty ? 'No readable text detected.' : _recognizedText,
       'User question: $question',
       'Explain uncertainty and distinguish observed evidence from inference.',
-    ].join('\\n');
+    ].join('\n');
 
     setState(() {
       _askingAi = true;
@@ -136,7 +136,7 @@ class _ImageRecognitionPageState extends State<ImageRecognitionPage> {
       final request = await _http.postUrl(Uri.parse(_visionAgentEndpoint));
       request.headers.set(
         HttpHeaders.authorizationHeader,
-        'Bearer \${session.accessToken}',
+        'Bearer ${session.accessToken}',
       );
       request.headers.contentType = ContentType.json;
       final payload = <String, dynamic>{};
