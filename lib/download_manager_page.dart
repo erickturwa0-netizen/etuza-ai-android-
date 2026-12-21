@@ -127,7 +127,7 @@ class _DownloadManagerPageState extends State<DownloadManagerPage> {
       }
       final response = result;
       final finalUri = current;
-      if (response == null || finalUri == null) throw Exception('Server haikurudisha response.');
+      if (response == null) throw Exception('Server haikurudisha response.');
       if (response.statusCode < 200 || response.statusCode >= 300) {
         final status = response.statusCode;
         await response.drain<void>();
