@@ -320,19 +320,19 @@ $domSnapshot
   }
 
   String _recentConversationContext() {
-    final recent = messages.length > 18
-        ? messages.sublist(messages.length - 18)
+    final recent = messages.length > 32
+        ? messages.sublist(messages.length - 32)
         : messages;
     final buffer = StringBuffer();
     for (final item in recent) {
       final role = item.fromUser ? 'USER' : 'ETUZA AI';
       var value = item.text.trim();
-      if (value.length > 1400) value = value.substring(0, 1400);
+      if (value.length > 2200) value = value.substring(0, 2200);
       if (value.isNotEmpty) buffer.writeln(role + ': ' + value);
-      if (buffer.length >= 22000) break;
+      if (buffer.length >= 46000) break;
     }
     final result = buffer.toString();
-    return result.length > 24000 ? result.substring(result.length - 24000) : result;
+    return result.length > 48000 ? result.substring(result.length - 48000) : result;
   }
 
   Future<Map<String, dynamic>> _planMessaging(
