@@ -42,3 +42,12 @@ jobs:
       - run: flutter analyze
       - name: Run Android unit tests
         run: cd android && ./gradlew test
+      - name: Build installable debug APKs
+        run: flutter build apk --debug --split-per-abi
+      - name: Upload debug APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: etuza-ai-sms-assistant-debug-apks
+          path: build/app/outputs/flutter-apk/*.apk
+          if-no-files-found: error
+          retention-days: 7
