@@ -224,7 +224,7 @@ $domSnapshot
             print: (self, parent, zone, line) {},
           ));
           mimeType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-        } else if (['xlsx', 'xls'].contains(extension)) {
+        } else if (extension == 'xlsx') {
           final workbook = Excel.decodeBytes(bytes);
           final sheets = <String>[];
           for (final sheetName in workbook.tables.keys) {
