@@ -394,7 +394,7 @@ class _AgentToolsPageState extends State<AgentToolsPage> {
                   SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'Tafuta tools kwa maelezo ya kazi. Katalogi ina zaidi ya 2,000 app integrations na maelfu ya actions; ETUZA hupakua zana zinazohitajika tu.',
+                      'Tafuta tools kwa maelezo ya kazi. Katalogi ina zaidi ya 2,500 toolkits na maelfu ya actions; ETUZA hupakua zana zinazohitajika tu.',
                       style: TextStyle(
                           fontSize: 12, height: 1.4, color: Colors.white70),
                     ),
