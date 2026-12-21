@@ -1069,9 +1069,19 @@ class _NetworkLabPageState extends State<NetworkLabPage> {
                   'Profile format ipo kwenye website, lakini native Android engine niliyoikagua haijathibitishwa kuiendesha.',
                 ),
                 _protocolTile(
-                  'WireGuard, OpenVPN, Shadowsocks, Trojan, VMess, VLESS, Hysteria2, TUIC, HTTP CONNECT, SOCKS5',
+                  'WireGuard, OpenVPN, IPsec / IKEv2, L2TP/IPsec',
                   'NOT IN CURRENT ENGINE',
-                  'Hizi ni protocol candidates za catalog; hazimaanishi kuwa ETUZA Tunnel Android tayari ina engines zake.',
+                  'Hizi zinahitaji native engines na profiles zake; hazijathibitishwa ndani ya ETUZA Tunnel Android niliyoikagua.',
+                ),
+                _protocolTile(
+                  'Shadowsocks, Trojan, VMess, VLESS / WebSocket / gRPC',
+                  'NOT IN CURRENT ENGINE',
+                  'Hizi ni protocol candidates. VLESS profile ya website pekee haithibitishi kuwa mobile client ina engine ya kuunganisha.',
+                ),
+                _protocolTile(
+                  'Hysteria2, TUIC, HTTP CONNECT, SOCKS5, SSH-over-TLS / WebSocket',
+                  'NOT IN CURRENT ENGINE',
+                  'Hizi zinahitaji implementation tofauti. SOCKS5 proxy support haimaanishi kuwa protocol hii ni full VPN tunnel.',
                 ),
                 const Text(
                   'ISP name peke yake haiwezi kuamua tunnel itakayofanya kazi. Chaguo bora linahitaji kupima server endpoint halisi na baadaye kuthibitisha handshake, latency, throughput na stability ndani ya VPN app.',
