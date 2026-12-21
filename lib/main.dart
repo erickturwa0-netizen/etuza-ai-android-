@@ -560,15 +560,17 @@ $domSnapshot
             .whereType<Map>()
             .map((item) => Map<String, dynamic>.from(item))
             .toList();
-        if (actions.any((item) => item['operation'] == 'update_profile_picture')) {
+        final imageOperations = {'update_profile_picture', 'set_chat_photo'};
+        final needsImage = actions.any((item) => imageOperations.contains(item['operation']));
+        if (needsImage) {
           if (images.isEmpty) {
-            for (final item in actions.where((a) => a['operation'] == 'update_profile_picture')) {
+            for (final item in actions.where((a) => imageOperations.contains(a['operation']))) {
               item['state'] = 'needs_image';
               item['result'] = 'Ambatisha picha ya JPG, PNG au WEBP kwanza.';
             }
           } else {
             final image = images.first;
-            for (final item in actions.where((a) => a['operation'] == 'update_profile_picture')) {
+            for (final item in actions.where((a) => imageOperations.contains(a['operation']))) {
               final args = item['arguments'] is Map
                   ? Map<String, dynamic>.from(item['arguments'] as Map)
                   : <String, dynamic>{};
