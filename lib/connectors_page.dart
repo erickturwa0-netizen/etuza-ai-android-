@@ -475,7 +475,7 @@ class _TelegramAccountConnectorState extends State<_TelegramAccountConnector> {
               children: [
                 const CircleAvatar(
                   backgroundColor: Color(0xFF17334B),
-                  child: Icon(Icons.telegram, color: Color(0xFF54B7E8)),
+                  child: Icon(Icons.send_rounded, color: Color(0xFF54B7E8)),
                 ),
                 const SizedBox(width: 10),
                 const Expanded(
