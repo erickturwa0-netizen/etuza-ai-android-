@@ -19,6 +19,7 @@ import 'browser_page.dart';
 import 'update_service.dart';
 import 'connectors_page.dart';
 import 'agent_studio_page.dart';
+import 'download_manager_page.dart';
 
 const supabaseUrl = 'https://vfdiuratrukfsubwldaq.supabase.co';
 const supabaseKey = 'sb_publishable_t_cOZ0Z0Z9QlIRQF-2YaLA_xJvLHxc8';
@@ -168,10 +169,7 @@ $domSnapshot
   Future<void> _pickAttachments() async {
     if (busy) return;
     try {
-      final picked = await FilePicker.pickFiles(
-        allowMultiple: true,
-        type: FileType.any,
-      );
+      final picked = await FilePicker.pickFiles(type: FileType.any);
       if (picked.isEmpty || !mounted) return;
       var imageBytesTotal = attachments.where((item) => item.isImage)
           .fold<int>(0, (total, item) => total + item.bytes.length);
@@ -373,7 +371,7 @@ $domSnapshot
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: const Row(children: [Icon(Icons.auto_awesome, color: Color(0xFF9A91FF)), SizedBox(width: 10), Text('ETUZA AI', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1.2))]),
-      actions: [IconButton(tooltip: 'Browser', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => BrowserPage(onAskAi: _askBrowserAi, onPlanBrowserActions: _planBrowserActions))), icon: const Icon(Icons.language)), IconButton(tooltip: 'Connectors', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ConnectorsPage())), icon: const Icon(Icons.hub_outlined)), IconButton(tooltip: 'Agent Studio', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AgentStudioPage())), icon: const Icon(Icons.psychology_outlined)), IconButton(tooltip: 'Profile', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const EtuzaProfilePage())), icon: const Icon(Icons.account_circle_outlined)), IconButton(tooltip: 'Mazungumzo mapya', onPressed: () => setState(messages.clear), icon: const Icon(Icons.add_comment_outlined))],
+      actions: [IconButton(tooltip: 'Browser', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => BrowserPage(onAskAi: _askBrowserAi, onPlanBrowserActions: _planBrowserActions))), icon: const Icon(Icons.language)), IconButton(tooltip: 'Connectors', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ConnectorsPage())), icon: const Icon(Icons.hub_outlined)), IconButton(tooltip: 'Agent Studio', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AgentStudioPage())), icon: const Icon(Icons.psychology_outlined)), IconButton(tooltip: 'Downloads', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DownloadManagerPage())), icon: const Icon(Icons.download_for_offline_outlined)), IconButton(tooltip: 'Profile', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const EtuzaProfilePage())), icon: const Icon(Icons.account_circle_outlined)), IconButton(tooltip: 'Mazungumzo mapya', onPressed: () => setState(messages.clear), icon: const Icon(Icons.add_comment_outlined))],
     ),
     body: Column(children: [
       Container(margin: const EdgeInsets.fromLTRB(14, 4, 14, 12), padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8), decoration: BoxDecoration(color: const Color(0xFF151B2B), borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFF282F45))), child: Row(children: [const Icon(Icons.tune, size: 18, color: Colors.white60), const SizedBox(width: 10), const Text('Modeli', style: TextStyle(color: Colors.white70)), const Spacer(), DropdownButtonHideUnderline(child: DropdownButton<String>(value: models.contains(selectedModel) ? selectedModel : models.first, dropdownColor: const Color(0xFF151B2B), items: models.map((m) => DropdownMenuItem(value: m, child: SizedBox(width: 205, child: Text(m, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12))))).toList(), onChanged: busy ? null : (v) { if (v != null) setState(() => selectedModel = v); }))])),
