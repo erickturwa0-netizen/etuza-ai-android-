@@ -70,8 +70,8 @@ class ConnectorsPage extends StatelessWidget {
             iconColor: const Color(0xFF53D18C),
             title: 'WhatsApp Linked Device',
             subtitle:
-                'Hii ni akaunti yako ya kawaida kupitia Linked Devices/QR, si WhatsApp Bot. QR pairing ya live ndiyo hatua inayofuata; itatumia WebSocket ya Vercel na kuhifadhi session iliyosimbwa.',
-            status: 'Vercel WebSocket • reconnect kila dakika 5',
+                'Hii ni akaunti yako ya kawaida kupitia WhatsApp Linked Devices. Fungua ukurasa wa QR pairing, scan ndani ya WhatsApp, kisha chagua makundi uliyopo. Group actions zinahitaji approval na uthibitisho wa admin.',
+            status: 'Live QR pairing • encrypted session • reconnect',
             buttonText: 'Fungua WhatsApp Agent',
             onTap: () => Navigator.of(context).push(MaterialPageRoute(
               builder: (_) => const WhatsAppGroupAgentPage(),
