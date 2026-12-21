@@ -99,55 +99,49 @@ class SubagentsCatalogPage extends StatefulWidget {
 }
 
 class _SubagentsCatalogPageState extends State<SubagentsCatalogPage> {
-  static const _endpoint = 'https://etuza-tunnel-plus-web.vercel.app/api/ai-chat';
   final search = TextEditingController();
   final task = TextEditingController();
   final scope = TextEditingController();
   final http = HttpClient();
   String category = 'All';
-  bool authorized = false, running = false;
-  final Set<String> selectedAgentIds = <String>{};
+  bool running = false, authorized = false;
+  Map<String,dynamic>? result;
   String? error;
-  Map<String, dynamic>? runResult;
 
   @override
-  void dispose() {
-    search.dispose(); task.dispose(); scope.dispose(); http.close(force: true);
-    super.dispose();
-  }
+  void dispose() { search.dispose(); task.dispose(); scope.dispose(); http.close(force:true); super.dispose(); }
 
-  Future<void> _run() async {
-    if (selectedAgentIds.length > 5) return;
-    if (task.text.trim().length < 5) {
-      setState(() => error = 'Andika kazi yenye maelezo zaidi.');
+  Future<void> runAgents() async {
+    final prompt = task.text.trim();
+    if (prompt.isEmpty || running) return;
+    final cyber = RegExp(r'hack|cyber|pentest|vulnerab|nmap|port scan|malware|security test',caseSensitive:false).hasMatch(prompt);
+    if (cyber && (!authorized || scope.text.trim().isEmpty)) {
+      setState(() => error = 'Kwa cybersecurity, taja asset unayomiliki/umepewa ruhusa na thibitisha ruhusa.');
       return;
     }
-    setState(() { running = true; error = null; runResult = null; });
+    final session = Supabase.instance.client.auth.currentSession;
+    if (session == null) { setState(() => error = 'Admin session haipo. Ingia tena.'); return; }
+    setState(() { running = true; error = null; result = null; });
     try {
-      final token = Supabase.instance.client.auth.currentSession?.accessToken;
-      if (token == null) throw Exception('Admin login inahitajika.');
-      final request = await http.postUrl(Uri.parse(_endpoint));
-      request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
-      request.headers.contentType = ContentType.json;
-      request.add(utf8.encode(jsonEncode({
-        'agentAction': 'subagents_run',
-        'task': task.text.trim(),
-        'targetScope': scope.text.trim(),
-        'authorized': authorized,
-        'agentIds': selectedAgentIds.toList(),
+      final req = await http.postUrl(Uri.parse('https://etuza-tunnel-plus-web.vercel.app/api/agent-orchestrator'));
+      req.headers.set(HttpHeaders.authorizationHeader,'Bearer ${session.accessToken}');
+      req.headers.contentType = ContentType.json;
+      req.add(utf8.encode(jsonEncode({
+        'prompt':prompt,
+        if (cyber) 'authorizedScope':scope.text.trim(),
+        if (cyber) 'authorizationConfirmed':authorized,
       })));
-      final response = await request.close().timeout(const Duration(seconds: 65));
+      final response = await req.close().timeout(const Duration(seconds:190));
       final raw = await response.transform(utf8.decoder).join();
       final data = jsonDecode(raw);
-      if (data is! Map) throw Exception('Majibu ya server si sahihi.');
-      if (response.statusCode < 200 || response.statusCode >= 300 || data['success'] == false) {
-        throw Exception(data['error']?.toString() ?? 'Subagent orchestration imeshindwa.');
+      if (data is! Map || response.statusCode < 200 || response.statusCode >= 300) {
+        throw Exception(data is Map ? (data['error']?.toString() ?? 'Subagent runtime error') : 'Server response si sahihi.');
       }
       if (!mounted) return;
-      setState(() { running = false; runResult = Map<String,dynamic>.from(data); });
+      setState(() { result = Map<String,dynamic>.from(data); running = false; });
     } catch (e) {
       if (!mounted) return;
-      setState(() { running = false; error = e.toString().replaceFirst('Exception: ', ''); });
+      setState(() { running = false; error = e.toString().replaceFirst('Exception: ',''); });
     }
   }
 
@@ -159,48 +153,36 @@ class _SubagentsCatalogPageState extends State<SubagentsCatalogPage> {
       (category == 'All' || e.group == category) &&
       (q.isEmpty || e.name.toLowerCase().contains(q) ||
        e.description.toLowerCase().contains(q) || e.group.toLowerCase().contains(q))).toList();
-    final results = (runResult?['results'] as List? ?? []).whereType<Map>().toList();
+    final selected = (result?['selected_agents'] as List? ?? []).map((e)=>e.toString()).toList();
+    final outputs = (result?['agent_results'] as List? ?? []).whereType<Map>().toList();
     return ListView(padding: const EdgeInsets.all(14), children: [
       Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('ETUZA Multi-Agent Runtime', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 6),
-        Text('${etuzaSubagents.length} specialist roles • ${etuzaSupervisorRoles.length} supervisor roles', style: const TextStyle(color: Colors.white70)),
-        const SizedBox(height: 6),
-        const Text('Main Supervisor huchagua specialists na LangGraph huziendesha sambamba kwa kutumia modeli ya ETUZA AI. Chagua hadi agents 5 hapa chini, au acha bila kuchagua ili mfumo uchague wenyewe.', style: TextStyle(fontSize: 12, color: Colors.white70)),
-        Text('Agents ulizochagua: ${selectedAgentIds.length}/5', style: const TextStyle(fontSize:12,color:Colors.white70)),
-        const SizedBox(height: 12),
-        TextField(controller: task, minLines: 3, maxLines: 6, decoration: const InputDecoration(labelText: 'Kazi ya kufanya', hintText: 'Eleza kazi unayotaka agents zishughulikie...', border: OutlineInputBorder())),
+        const Text('ETUZA Multi-Agent Supervisor', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 5),
+        Text('${etuzaSubagents.length} specialist roles + ${etuzaSupervisorRoles.length} supervisor roles', style: const TextStyle(color: Colors.white70)),
         const SizedBox(height: 8),
-        TextField(controller: scope, decoration: const InputDecoration(labelText: 'Cybersecurity target scope (ikiwa inahusika)', hintText: 'Mfano: domain/IP ya mfumo ninaomiliki', border: OutlineInputBorder())),
-        CheckboxListTile(
-          contentPadding: EdgeInsets.zero,
-          value: authorized,
-          onChanged: (v) => setState(() => authorized = v == true),
-          title: const Text('Nina ruhusa ya kupima target/scope hii'),
-          subtitle: const Text('Lazima kwa kazi za cybersecurity. Hii runtime hutoa uchambuzi na mpango salama; haifanyi scan ya nje yenyewe.'),
-          controlAffinity: ListTileControlAffinity.leading,
-        ),
-        SizedBox(width: double.infinity, child: FilledButton.icon(
-          onPressed: running ? null : _run,
-          icon: running ? const SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2)) : const Icon(Icons.hub_outlined),
-          label: Text(running ? 'Subagents zinafanya kazi...' : 'Run subagents'),
-        )),
-        if (error != null) Padding(padding: const EdgeInsets.only(top:8), child: Text(error!, style: const TextStyle(color: Colors.redAccent))),
+        const Text('Supervisor huchagua specialists kulingana na ombi, huzendesha kazi zao kwa pamoja, kisha Evaluator huunganisha majibu. Tool execution na browser actions bado hutumia approvals tofauti.', style: TextStyle(fontSize: 12, color: Colors.white70)),
+        const SizedBox(height: 10),
+        TextField(controller:task,minLines:2,maxLines:5,decoration:const InputDecoration(labelText:'Kazi ya kufanya',hintText:'Eleza kazi unayotaka agents washirikiane...',border:OutlineInputBorder())),
+        const SizedBox(height:8),
+        TextField(controller:scope,decoration:const InputDecoration(labelText:'Cybersecurity scope (ikiwa inahusika)',hintText:'Mfano: domain yangu example.com',border:OutlineInputBorder())),
+        CheckboxListTile(contentPadding:EdgeInsets.zero,value:authorized,onChanged:(v)=>setState(()=>authorized=v==true),title:const Text('Nina umiliki au ruhusa ya maandishi ya kupima asset hii',style:TextStyle(fontSize:12))),
+        SizedBox(width:double.infinity,child:FilledButton.icon(onPressed:running?null:runAgents,icon:running?const SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2)):const Icon(Icons.hub_outlined),label:Text(running?'Agents zinafanya kazi...':'Anzisha Subagents'))),
+        if(error!=null) Padding(padding:const EdgeInsets.only(top:8),child:Text(error!,style:const TextStyle(color:Colors.orangeAccent))),
       ]))),
-      if (runResult != null) Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('Matokeo • ${runResult!['completed'] ?? 0} agents completed', style: const TextStyle(fontWeight: FontWeight.bold)),
-        Text('Orchestration: ${runResult!['orchestration'] ?? 'LangGraph'} • ${runResult!['latency_ms'] ?? 0} ms', style: const TextStyle(fontSize:11,color:Colors.white60)),
-        const Divider(),
-        ...results.map((item) => ExpansionTile(
-          tilePadding: EdgeInsets.zero,
-          title: Text(item['name']?.toString() ?? 'Subagent'),
-          subtitle: Text(item['status']?.toString() ?? ''),
-          children: [SelectableText(item['output']?.toString() ?? item['error']?.toString() ?? 'Hakuna matokeo.')],
-        )),
-        if (runResult!['note'] != null) Text(runResult!['note'].toString(), style: const TextStyle(fontSize:11,color:Colors.orangeAccent)),
-      ]))),
-      const SizedBox(height: 8),
-      const Text('Katalogi ya subagents', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+      if(result!=null) ...[
+        Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          const Text('Main Supervisor — Jibu la mwisho',style:TextStyle(fontWeight:FontWeight.bold,fontSize:16)),
+          const SizedBox(height:8),
+          SelectableText(result?['reply']?.toString()??'Hakuna jibu.'),
+          const Divider(),
+          Text('Agents waliochaguliwa: ${selected.length} • ${selected.join(', ')}',style:const TextStyle(fontSize:11,color:Colors.white60)),
+        ]))),
+        const Text('Matokeo ya kila subagent',style:TextStyle(fontWeight:FontWeight.bold)),
+        ...outputs.map((item)=>Card(child:ExpansionTile(title:Text(item['name']?.toString()??item['id']?.toString()??'Agent'),subtitle:Text(item['error']?.toString()??'Imekamilisha uchambuzi'),children:[Padding(padding:const EdgeInsets.all(12),child:SelectableText(item['answer']?.toString()??item['error']?.toString()??''))]))),
+      ],
+      const Divider(height:24),
+      const Text('Katalogi ya Subagents',style:TextStyle(fontSize:16,fontWeight:FontWeight.bold)),
       TextField(controller: search, onChanged: (_) => setState(() {}), decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Tafuta subagent...', border: OutlineInputBorder())),
       const SizedBox(height: 8),
       DropdownButtonFormField<String>(value: category, decoration: const InputDecoration(labelText: 'Kundi'), items: [
@@ -213,18 +195,6 @@ class _SubagentsCatalogPageState extends State<SubagentsCatalogPage> {
         title: Text(agent.name),
         subtitle: Text('${agent.group}\n${agent.description}', maxLines: 3, overflow: TextOverflow.ellipsis),
         isThreeLine: true,
-        trailing: Checkbox(
-          value: selectedAgentIds.contains(agent.id),
-          onChanged: (checked) {
-            if (checked == true && selectedAgentIds.length >= 5) {
-              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Unaweza kuchagua hadi subagents 5 kwa kazi moja.')));
-              return;
-            }
-            setState(() {
-              if (checked == true) { selectedAgentIds.add(agent.id); } else { selectedAgentIds.remove(agent.id); }
-            });
-          },
-        ),
       ))),
       if (visible.isEmpty) const Padding(padding: EdgeInsets.all(20), child: Text('Hakuna subagent aliyepatikana.')),
       const Divider(height: 28),
