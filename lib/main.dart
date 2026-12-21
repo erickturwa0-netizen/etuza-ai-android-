@@ -9,7 +9,7 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:read_pdf_text/read_pdf_text.dart';
 import 'package:docx_to_text/docx_to_text.dart';
-import 'package:excel/excel.dart';
+import 'package:excel/excel.dart' hide Border;
 import 'package:path_provider/path_provider.dart';
 import 'package:ffi/ffi.dart';
 import 'package:flutter/material.dart';
@@ -178,10 +178,6 @@ $domSnapshot
       for (final file in picked) {
         if (attachments.length + newItems.length >= 4) {
           throw Exception('Unaweza kuambatanisha mafaili yasiyozidi manne kwa ujumbe mmoja.');
-        }
-        final knownLength = file.size;
-        if (knownLength > 12 * 1024 * 1024) {
-          throw Exception(file.name + ' imezidi 12 MB.');
         }
         final bytes = await file.readAsBytes();
         if (bytes.isEmpty) continue;
