@@ -64,18 +64,12 @@ class MessagingCommandService {
     final args = action['arguments'] is Map
         ? Map<String, dynamic>.from(action['arguments'] as Map)
         : <String, dynamic>{};
-    final imageBase64 = args.remove('imageBase64');
-    final imageMimeType = args.remove('mimeType');
     final body = <String, dynamic>{
-      'action': 'accountCommand',
-      'command': action['operation'],
+      'action': 'accountAction',
+      'operation': action['operation'],
       'arguments': args,
       'confirmed': confirmed,
     };
-    if (imageBase64 is String && imageMimeType is String) {
-      body['imageData'] = imageBase64;
-      body['imageMimeType'] = imageMimeType;
-    }
     final req = await _http.postUrl(Uri.parse(telegramEndpoint));
     req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
     req.headers.contentType = ContentType.json;
@@ -268,18 +262,12 @@ class MessagingCommandService {
     final args = action['arguments'] is Map
         ? Map<String, dynamic>.from(action['arguments'] as Map)
         : <String, dynamic>{};
-    final imageBase64 = args.remove('imageBase64');
-    final imageMimeType = args.remove('mimeType');
     socket.add(jsonEncode({
       'type': 'account.action',
       'requestId': id,
-      'action': action['operation'],
-      ...args,
+      'operation': action['operation'],
+      'arguments': args,
       'confirmed': confirmed,
-      if (imageBase64 is String && imageMimeType is String) ...{
-        'imageData': imageBase64,
-        'imageMimeType': imageMimeType,
-      },
     }));
     final result = await completer.future.timeout(
       const Duration(seconds: 95),
