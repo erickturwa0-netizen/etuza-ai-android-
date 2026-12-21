@@ -11,27 +11,42 @@ class MessagingCommandService {
       'wss://etuza-tunnel-plus-web-etuzakis-projects.vercel.app/api/telegram-auth?mode=whatsapp';
 
   final HttpClient _http = HttpClient();
+  WebSocket? _whatsAppSocket;
+  StreamSubscription<dynamic>? _whatsAppSubscription;
+  Completer<void>? _whatsAppConnected;
+  final Map<String, Completer<Map<String, dynamic>>> _pendingActions = {};
+  Timer? _plannedReconnect;
+  bool _wantsWhatsApp = false;
+  bool _connecting = false;
+  bool _connected = false;
+  String? _accessToken;
+
+  void Function(String qr)? onWhatsAppQr;
+  void Function(Map<String, dynamic> event)? onWhatsAppMessage;
+  void Function(String status, String? message)? onWhatsAppStatus;
 
   Future<Map<String, dynamic>> plan({
     required String token,
-    required String request,
+    required String prompt,
     required String model,
     String platform = 'auto',
+    String conversationContext = '',
   }) async {
-    final uri = Uri.parse(aiEndpoint);
-    final req = await _http.postUrl(uri);
+    final req = await _http.postUrl(Uri.parse(aiEndpoint));
     req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
     req.headers.contentType = ContentType.json;
     req.headers.set(HttpHeaders.acceptHeader, 'application/json');
     req.add(utf8.encode(jsonEncode({
       'agentAction': 'messaging_plan',
-      'request': request,
+      'prompt': prompt,
+      'conversationContext': conversationContext,
       'model': model,
       'platform': platform,
     })));
     final response = await req.close().timeout(const Duration(seconds: 65));
-    final raw = await response.transform(utf8.decoder).join();
-    final decoded = _decodeResponse(raw);
+    final decoded = _decodeResponse(
+      await response.transform(utf8.decoder).join(),
+    );
     if (response.statusCode < 200 || response.statusCode >= 300 ||
         decoded['success'] != true) {
       throw Exception(decoded['error']?.toString() ??
@@ -42,32 +57,33 @@ class MessagingCommandService {
 
   Future<Map<String, dynamic>> executeTelegram({
     required String token,
-    required Map<String, dynamic> plan,
+    required Map<String, dynamic> action,
     required bool confirmed,
-    List<int>? imageBytes,
-    String? imageMimeType,
   }) async {
-    final uri = Uri.parse(telegramEndpoint);
-    final req = await _http.postUrl(uri);
+    final args = action['arguments'] is Map
+        ? Map<String, dynamic>.from(action['arguments'] as Map)
+        : <String, dynamic>{};
+    final imageBase64 = args.remove('imageBase64');
+    final imageMimeType = args.remove('mimeType');
+    final body = <String, dynamic>{
+      'action': 'accountCommand',
+      'command': action['operation'],
+      'arguments': args,
+      'confirmed': confirmed,
+    };
+    if (imageBase64 is String && imageMimeType is String) {
+      body['imageData'] = imageBase64;
+      body['imageMimeType'] = imageMimeType;
+    }
+    final req = await _http.postUrl(Uri.parse(telegramEndpoint));
     req.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
     req.headers.contentType = ContentType.json;
     req.headers.set(HttpHeaders.acceptHeader, 'application/json');
-    final body = <String, dynamic>{
-      'action': 'accountCommand',
-      'command': plan['action'],
-      'arguments': plan['arguments'] is Map
-          ? Map<String, dynamic>.from(plan['arguments'] as Map)
-          : <String, dynamic>{},
-      'confirmed': confirmed,
-    };
-    if (imageBytes != null && imageMimeType != null) {
-      body['imageData'] = base64Encode(imageBytes);
-      body['imageMimeType'] = imageMimeType;
-    }
     req.add(utf8.encode(jsonEncode(body)));
     final response = await req.close().timeout(const Duration(seconds: 100));
-    final raw = await response.transform(utf8.decoder).join();
-    final decoded = _decodeResponse(raw);
+    final decoded = _decodeResponse(
+      await response.transform(utf8.decoder).join(),
+    );
     if (response.statusCode < 200 || response.statusCode >= 300 ||
         decoded['ok'] != true) {
       throw Exception(decoded['error']?.toString() ??
@@ -77,139 +93,229 @@ class MessagingCommandService {
     return decoded;
   }
 
-  Future<Map<String, dynamic>> executeWhatsApp({
-    required String token,
-    required Map<String, dynamic> plan,
-    required bool confirmed,
-    List<int>? imageBytes,
-    String? imageMimeType,
-    void Function(String qr)? onQr,
-    void Function(Map<String, dynamic> event)? onIncomingMessage,
-  }) async {
-    WebSocket? socket;
-    StreamSubscription<dynamic>? subscription;
-    final connected = Completer<void>();
-    final completed = Completer<Map<String, dynamic>>();
-    String? requestId;
-
-    void send(Map<String, dynamic> value) {
-      final current = socket;
-      if (current == null || current.readyState != WebSocket.open) {
-        throw Exception('WhatsApp WebSocket haipo. Unganisha tena.');
-      }
-      current.add(jsonEncode(value));
+  Future<void> ensureWhatsAppConnected(String token) async {
+    _accessToken = token;
+    if (_connected &&
+        _whatsAppSocket?.readyState == WebSocket.open) return;
+    if (_connecting && _whatsAppConnected != null) {
+      return _whatsAppConnected!.future.timeout(
+        const Duration(seconds: 160),
+      );
     }
-
+    _wantsWhatsApp = true;
+    _connecting = true;
+    _connected = false;
+    _whatsAppConnected = Completer<void>();
+    onWhatsAppStatus?.call('connecting', 'Inaanzisha WhatsApp Linked Device session.');
     try {
-      socket = await WebSocket.connect(
+      final socket = await WebSocket.connect(
         whatsappSocketUrl,
-        headers: {HttpHeaders.authorizationHeader: 'Bearer $token'},
+        headers: {HttpHeaders.authorizationHeader: token},
       ).timeout(const Duration(seconds: 30));
-
-      subscription = socket.listen(
-        (raw) {
-          try {
-            final decoded = jsonDecode(raw.toString());
-            if (decoded is! Map) return;
-            final event = Map<String, dynamic>.from(decoded);
-            final type = event['type']?.toString() ?? '';
-            if (type == 'qr') {
-              final qr = event['qr']?.toString() ?? '';
-              if (qr.isNotEmpty) onQr?.call(qr);
-              return;
-            }
-            if (type == 'status' && event['status'] == 'connected') {
-              if (!connected.isCompleted) connected.complete();
-              return;
-            }
-            if (type == 'message.event') {
-              onIncomingMessage?.call(event);
-              return;
-            }
-            if (type == 'account.action.result' &&
-                event['requestId']?.toString() == requestId) {
-              if (!completed.isCompleted) completed.complete(event);
-              return;
-            }
-            if (type == 'error') {
-              final message = event['message']?.toString() ??
-                  'WhatsApp server imekataa ombi.';
-              if (!connected.isCompleted) {
-                connected.completeError(Exception(message));
-              } else if (!completed.isCompleted) {
-                completed.completeError(Exception(message));
-              }
-            }
-          } catch (_) {
-            if (!connected.isCompleted) {
-              connected.completeError(
-                Exception('WhatsApp server imerudisha response isiyosomeka.'),
-              );
-            }
-          }
-        },
+      _whatsAppSocket = socket;
+      _whatsAppSubscription = socket.listen(
+        _handleWhatsAppEvent,
         onError: (Object error) {
-          if (!connected.isCompleted) connected.completeError(error);
-          if (!completed.isCompleted) completed.completeError(error);
+          _connected = false;
+          _completeConnectionError(error);
         },
         onDone: () {
-          if (!connected.isCompleted) {
-            connected.completeError(
-              Exception('WhatsApp WebSocket imefungwa kabla ya kuunganishwa.'),
-            );
-          }
-          if (!completed.isCompleted) {
-            completed.completeError(
-              Exception('WhatsApp WebSocket imefungwa kabla ya action kuisha.'),
-            );
-          }
+          _connected = false;
+          _whatsAppSocket = null;
+          _whatsAppSubscription = null;
+          onWhatsAppStatus?.call('disconnected', 'WhatsApp WebSocket imefungwa.');
+          _failPendingActions('WhatsApp session imefungwa.');
+          if (_wantsWhatsApp) _scheduleReconnect(const Duration(seconds: 3));
         },
         cancelOnError: false,
       );
-
-      await connected.future.timeout(
-        const Duration(seconds: 150),
+      await _whatsAppConnected!.future.timeout(
+        const Duration(seconds: 160),
         onTimeout: () => throw Exception(
-          'WhatsApp bado haijaunganishwa. Scan QR inayoonekana kwenye chat au jaribu tena.',
+          'WhatsApp bado haijaunganishwa. Scan QR inayoonekana kwenye chat au fungua Connectors uunganishe tena.',
         ),
       );
-
-      requestId = DateTime.now().microsecondsSinceEpoch.toString();
-      final args = plan['arguments'] is Map
-          ? Map<String, dynamic>.from(plan['arguments'] as Map)
-          : <String, dynamic>{};
-      send({
-        'type': 'account.action',
-        'requestId': requestId,
-        'action': plan['action'],
-        ...args,
-        'confirmed': confirmed,
-        if (imageBytes != null && imageMimeType != null) ...{
-          'imageData': base64Encode(imageBytes),
-          'imageMimeType': imageMimeType,
-        },
-      });
-
-      final result = await completed.future.timeout(
-        const Duration(seconds: 90),
-        onTimeout: () => throw Exception('WhatsApp action haikujibu kwa wakati.'),
-      );
-      if (result['ok'] != true) {
-        throw Exception(result['error']?.toString() ??
-            result['code']?.toString() ??
-            'WhatsApp action imeshindwa.');
-      }
-      return result;
+    } catch (e) {
+      _connecting = false;
+      _connected = false;
+      _wantsWhatsApp = false;
+      _completeConnectionError(e);
+      rethrow;
     } finally {
+      _connecting = false;
+    }
+  }
+
+  void _handleWhatsAppEvent(dynamic raw) {
+    try {
+      final decoded = jsonDecode(raw.toString());
+      if (decoded is! Map) return;
+      final event = Map<String, dynamic>.from(decoded);
+      final type = event['type']?.toString() ?? '';
+      if (type == 'qr') {
+        final qr = event['qr']?.toString() ?? '';
+        if (qr.isNotEmpty) onWhatsAppQr?.call(qr);
+        onWhatsAppStatus?.call('pairing', 'Fungua WhatsApp > Linked Devices na scan QR.');
+        return;
+      }
+      if (type == 'heartbeat' || type == 'pong') return;
+      if (type == 'status') {
+        final status = event['status']?.toString() ?? 'unknown';
+        onWhatsAppStatus?.call(status, event['message']?.toString());
+        if (status == 'connected') {
+          _connected = true;
+          if (!(_whatsAppConnected?.isCompleted ?? true)) {
+            _whatsAppConnected!.complete();
+          }
+          onWhatsAppQr?.call('');
+          final seconds = event['reconnectAfterSeconds'];
+          if (seconds is num && seconds > 0) {
+            _scheduleReconnect(Duration(seconds: seconds.toInt()));
+          }
+        } else if (status == 'logged_out') {
+          _connected = false;
+          _wantsWhatsApp = false;
+          _failPendingActions('WhatsApp Linked Device imeondolewa; scan QR mpya.');
+        }
+        return;
+      }
+      if (type == 'message.event') {
+        onWhatsAppMessage?.call(event);
+        return;
+      }
+      if (type == 'account.action.result') {
+        final id = event['requestId']?.toString() ?? '';
+        final completer = _pendingActions.remove(id);
+        if (completer != null && !completer.isCompleted) {
+          completer.complete(event);
+        }
+        return;
+      }
+      if (type == 'error') {
+        final message = event['message']?.toString() ??
+            'WhatsApp server imekataa ombi.';
+        final code = event['code']?.toString() ?? '';
+        if (code == 'SESSION_ALREADY_ACTIVE') {
+          _wantsWhatsApp = false;
+          _connected = false;
+        }
+        _completeConnectionError(Exception(message));
+        _failPendingActions(message);
+        onWhatsAppStatus?.call('error', message);
+      }
+    } catch (_) {
+      onWhatsAppStatus?.call('error', 'WhatsApp server response haikusomeka.');
+    }
+  }
+
+  void _completeConnectionError(Object error) {
+    final completer = _whatsAppConnected;
+    if (completer != null && !completer.isCompleted && !_connected) {
+      completer.completeError(error);
+    }
+  }
+
+  void _failPendingActions(String message) {
+    for (final entry in _pendingActions.entries.toList()) {
+      if (!entry.value.isCompleted) {
+        entry.value.completeError(Exception(message));
+      }
+    }
+    _pendingActions.clear();
+  }
+
+  void _scheduleReconnect(Duration delay) {
+    _plannedReconnect?.cancel();
+    _plannedReconnect = Timer(delay, () async {
+      if (!_wantsWhatsApp) return;
+      await _closeWhatsAppSocket(sendDisconnect: false);
+      if (!_wantsWhatsApp) return;
       try {
-        if (socket != null && socket.readyState == WebSocket.open) {
+        await ensureWhatsAppConnected(_accessToken ?? '');
+      } catch (e) {
+        onWhatsAppStatus?.call('error', e.toString());
+      }
+    });
+  }
+
+  void _scheduleReconnectAfterClose() {
+    _plannedReconnect?.cancel();
+    _plannedReconnect = Timer(const Duration(seconds: 3), () async {
+      if (!_wantsWhatsApp) return;
+      try {
+        await ensureWhatsAppConnected(_accessToken ?? '');
+      } catch (e) {
+        onWhatsAppStatus?.call('error', e.toString());
+      }
+    });
+  }
+
+  Future<Map<String, dynamic>> executeWhatsApp({
+    required String token,
+    required Map<String, dynamic> action,
+    required bool confirmed,
+  }) async {
+    await ensureWhatsAppConnected(token);
+    final socket = _whatsAppSocket;
+    if (socket == null || socket.readyState != WebSocket.open) {
+      throw Exception('WhatsApp session haipo.');
+    }
+    final id = DateTime.now().microsecondsSinceEpoch.toString();
+    final completer = Completer<Map<String, dynamic>>();
+    _pendingActions[id] = completer;
+    final args = action['arguments'] is Map
+        ? Map<String, dynamic>.from(action['arguments'] as Map)
+        : <String, dynamic>{};
+    final imageBase64 = args.remove('imageBase64');
+    final imageMimeType = args.remove('mimeType');
+    socket.add(jsonEncode({
+      'type': 'account.action',
+      'requestId': id,
+      'action': action['operation'],
+      ...args,
+      'confirmed': confirmed,
+      if (imageBase64 is String && imageMimeType is String) ...{
+        'imageData': imageBase64,
+        'imageMimeType': imageMimeType,
+      },
+    }));
+    final result = await completer.future.timeout(
+      const Duration(seconds: 95),
+      onTimeout: () {
+        _pendingActions.remove(id);
+        throw Exception('WhatsApp action haikujibu kwa wakati.');
+      },
+    );
+    if (result['ok'] != true) {
+      throw Exception(result['error']?.toString() ??
+          result['code']?.toString() ??
+          'WhatsApp action imeshindwa.');
+    }
+    return result;
+  }
+
+  Future<void> _closeWhatsAppSocket({bool sendDisconnect = true}) async {
+    _plannedReconnect?.cancel();
+    _plannedReconnect = null;
+    final socket = _whatsAppSocket;
+    _whatsAppSocket = null;
+    _whatsAppSubscription = null;
+    _connected = false;
+    if (socket != null) {
+      try {
+        if (sendDisconnect && socket.readyState == WebSocket.open) {
           socket.add(jsonEncode({'type': 'disconnect'}));
           await Future<void>.delayed(const Duration(milliseconds: 150));
-          await socket.close(WebSocketStatus.normalClosure, 'AI action complete');
         }
+        await socket.close(WebSocketStatus.normalClosure, 'ETUZA AI stopped');
       } catch (_) {}
-      await subscription?.cancel();
     }
+  }
+
+  Future<void> disconnectWhatsApp() async {
+    _wantsWhatsApp = false;
+    _failPendingActions('WhatsApp session imesitishwa.');
+    await _closeWhatsAppSocket();
   }
 
   Map<String, dynamic> _decodeResponse(String raw) {
@@ -225,7 +331,8 @@ class MessagingCommandService {
     return Map<String, dynamic>.from(decoded);
   }
 
-  void dispose() {
+  Future<void> dispose() async {
+    await disconnectWhatsApp();
     _http.close(force: true);
   }
 }
