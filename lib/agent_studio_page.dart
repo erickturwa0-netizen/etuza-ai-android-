@@ -414,7 +414,7 @@ class _AgentStudioPageState extends State<AgentStudioPage> {
         if(_busy)const LinearProgressIndicator(minHeight:2),
         if(_error!=null)Container(width:double.infinity,color:const Color(0xFF3B241D),padding:const EdgeInsets.all(8),child:Text(_error!,style:const TextStyle(color:Colors.orangeAccent,fontSize:12))),
         if(_notice!=null)Container(width:double.infinity,color:const Color(0xFF173329),padding:const EdgeInsets.all(8),child:Text(_notice!,style:const TextStyle(color:Colors.greenAccent,fontSize:12))),
-        Expanded(child:TabBarView(children:[_skills(),_connectors(),_agentSettings(),const SubagentsCatalogPage(),CommandRunnerPage(endpoint:Uri.parse(_agentEndpoint).replace(path:'/api/command-runner').toString())])),
+        Expanded(child:TabBarView(children:[_skills(),_connectors(),_agentSettings(),const SubagentsCatalogPage(),CommandRunnerPage(endpoint:_agentEndpoint)])),
       ]),
     ));
   }
