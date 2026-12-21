@@ -135,6 +135,16 @@ class _AgentStudioPageState extends State<AgentStudioPage> {
     try {
       final data = await _call('workspace_skill_get', {'id': item['id'].toString()});
       final skill = Map<String,dynamic>.from(data['skill']);
+      final manifest = skill['manifest'] is Map
+          ? Map<String,dynamic>.from(skill['manifest'])
+          : <String,dynamic>{};
+      final auditInfo = manifest['security_audit'] is Map
+          ? Map<String,dynamic>.from(manifest['security_audit'])
+          : <String,dynamic>{};
+      final auditRows = (auditInfo['audits'] as List? ?? [])
+          .whereType<Map>()
+          .map((value) => Map<String,dynamic>.from(value))
+          .toList();
       if (!mounted) return;
       final approve = await showDialog<bool>(
         context: context,
@@ -144,7 +154,27 @@ class _AgentStudioPageState extends State<AgentStudioPage> {
             width: 520, height: MediaQuery.of(ctx).size.height * .58,
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               const Text('Maelekezo ya Skill yametoka nje. Yakague. Code/scripts hazitaendeshwa moja kwa moja.', style: TextStyle(color: Colors.orangeAccent, fontSize: 12)),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
+              const Text('Security audit', style: TextStyle(fontWeight: FontWeight.bold)),
+              if (auditRows.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.only(top: 4, bottom: 8),
+                  child: Text('Hakuna audit report iliyopatikana bado. Fanya ukaguzi wa maudhui kwa mkono.', style: TextStyle(fontSize: 11, color: Colors.white70)),
+                )
+              else
+                ...auditRows.take(8).map((audit) {
+                  final provider = audit['provider']?.toString() ?? 'Security scan';
+                  final status = audit['status']?.toString() ?? 'unknown';
+                  final risk = audit['riskLevel']?.toString() ?? 'N/A';
+                  final detail = audit['summary']?.toString() ?? '';
+                  final color = status == 'pass' ? Colors.greenAccent : status == 'fail' ? Colors.redAccent : Colors.orangeAccent;
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text('$provider: $status • risk $risk\${detail.isEmpty ? '' : ' — $detail'}',
+                      style: TextStyle(fontSize: 11, color: color)),
+                  );
+                }),
+              const Divider(height: 18),
               Expanded(child: SingleChildScrollView(child: SelectableText(skill['skill_md']?.toString() ?? 'SKILL.md haipo.'))),
             ]),
           ),
