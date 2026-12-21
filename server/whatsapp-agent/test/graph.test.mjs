@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { Command } from "@langchain/langgraph";
 import { createWhatsAppGroupAgentGraph } from "../src/graph.mjs";
 
 test("LangGraph blocks an action when the group is not allowlisted", async () => {
@@ -33,6 +34,6 @@ test("approved action does not execute without a live transport", async () => {
     groupId: "group-1",
     policyContext: { groupAllowlisted: true, botIsAdmin: true, ownerApproval: false, mockMode: false },
   }, config);
-  const resumed = await graph.invoke({ resume: true }, config);
+  const resumed = await graph.invoke(new Command({ resume: true }), config);
   assert.equal(resumed.status, "approved_transport_not_connected");
 });
