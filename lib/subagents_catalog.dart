@@ -1,4 +1,8 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class EtuzaSubagent {
   const EtuzaSubagent(this.id, this.name, this.group, this.description,
@@ -95,10 +99,54 @@ class SubagentsCatalogPage extends StatefulWidget {
 }
 
 class _SubagentsCatalogPageState extends State<SubagentsCatalogPage> {
+  static const _endpoint = 'https://etuza-tunnel-plus-web.vercel.app/api/ai-chat';
   final search = TextEditingController();
+  final task = TextEditingController();
+  final scope = TextEditingController();
+  final http = HttpClient();
   String category = 'All';
+  bool authorized = false, running = false;
+  String? error;
+  Map<String, dynamic>? runResult;
+
   @override
-  void dispose() { search.dispose(); super.dispose(); }
+  void dispose() {
+    search.dispose(); task.dispose(); scope.dispose(); http.close(force: true);
+    super.dispose();
+  }
+
+  Future<void> _run() async {
+    if (task.text.trim().length < 5) {
+      setState(() => error = 'Andika kazi yenye maelezo zaidi.');
+      return;
+    }
+    setState(() { running = true; error = null; runResult = null; });
+    try {
+      final token = Supabase.instance.client.auth.currentSession?.accessToken;
+      if (token == null) throw Exception('Admin login inahitajika.');
+      final request = await http.postUrl(Uri.parse(_endpoint));
+      request.headers.set(HttpHeaders.authorizationHeader, 'Bearer $token');
+      request.headers.contentType = ContentType.json;
+      request.add(utf8.encode(jsonEncode({
+        'agentAction': 'subagents_run',
+        'task': task.text.trim(),
+        'targetScope': scope.text.trim(),
+        'authorized': authorized,
+      })));
+      final response = await request.close().timeout(const Duration(seconds: 65));
+      final raw = await response.transform(utf8.decoder).join();
+      final data = jsonDecode(raw);
+      if (data is! Map) throw Exception('Majibu ya server si sahihi.');
+      if (response.statusCode < 200 || response.statusCode >= 300 || data['success'] == false) {
+        throw Exception(data['error']?.toString() ?? 'Subagent orchestration imeshindwa.');
+      }
+      if (!mounted) return;
+      setState(() { running = false; runResult = Map<String,dynamic>.from(data); });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() { running = false; error = e.toString().replaceFirst('Exception: ', ''); });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -108,15 +156,47 @@ class _SubagentsCatalogPageState extends State<SubagentsCatalogPage> {
       (category == 'All' || e.group == category) &&
       (q.isEmpty || e.name.toLowerCase().contains(q) ||
        e.description.toLowerCase().contains(q) || e.group.toLowerCase().contains(q))).toList();
+    final results = (runResult?['results'] as List? ?? []).whereType<Map>().toList();
     return ListView(padding: const EdgeInsets.all(14), children: [
       Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('ETUZA Multi-Agent Catalog', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        const Text('ETUZA Multi-Agent Runtime', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
         const SizedBox(height: 6),
-        Text('${etuzaSubagents.length} specialist roles • ${etuzaSupervisorRoles.length} supervisor roles', style: const TextStyle(color: Colors.white70)),
+        Text('\${etuzaSubagents.length} specialist roles • \${etuzaSupervisorRoles.length} supervisor roles', style: const TextStyle(color: Colors.white70)),
         const SizedBox(height: 6),
-        const Text('Hii ni katalogi ya majukumu ya agents. Orchestration ya kuziendesha kwa kujitegemea itaunganishwa na runtime na approvals; kuwepo hapa hakumaanishi kila agent tayari inafanya kazi.', style: TextStyle(fontSize: 12, color: Colors.orangeAccent)),
+        const Text('Main Supervisor huchagua specialists na LangGraph huziendesha sambamba kwa kutumia modeli ya ETUZA AI.', style: TextStyle(fontSize: 12, color: Colors.white70)),
+        const SizedBox(height: 12),
+        TextField(controller: task, minLines: 3, maxLines: 6, decoration: const InputDecoration(labelText: 'Kazi ya kufanya', hintText: 'Eleza kazi unayotaka agents zishughulikie...', border: OutlineInputBorder())),
+        const SizedBox(height: 8),
+        TextField(controller: scope, decoration: const InputDecoration(labelText: 'Cybersecurity target scope (ikiwa inahusika)', hintText: 'Mfano: domain/IP ya mfumo ninaomiliki', border: OutlineInputBorder())),
+        CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          value: authorized,
+          onChanged: (v) => setState(() => authorized = v == true),
+          title: const Text('Nina ruhusa ya kupima target/scope hii'),
+          subtitle: const Text('Lazima kwa kazi za cybersecurity. Hii runtime hutoa uchambuzi na mpango salama; haifanyi scan ya nje yenyewe.'),
+          controlAffinity: ListTileControlAffinity.leading,
+        ),
+        SizedBox(width: double.infinity, child: FilledButton.icon(
+          onPressed: running ? null : _run,
+          icon: running ? const SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2)) : const Icon(Icons.hub_outlined),
+          label: Text(running ? 'Subagents zinafanya kazi...' : 'Run subagents'),
+        )),
+        if (error != null) Padding(padding: const EdgeInsets.only(top:8), child: Text(error!, style: const TextStyle(color: Colors.redAccent))),
+      ]))),
+      if (runResult != null) Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Matokeo • \${runResult!['completed'] ?? 0} agents completed', style: const TextStyle(fontWeight: FontWeight.bold)),
+        Text('Orchestration: \${runResult!['orchestration'] ?? 'LangGraph'} • \${runResult!['latency_ms'] ?? 0} ms', style: const TextStyle(fontSize:11,color:Colors.white60)),
+        const Divider(),
+        ...results.map((item) => ExpansionTile(
+          tilePadding: EdgeInsets.zero,
+          title: Text(item['name']?.toString() ?? 'Subagent'),
+          subtitle: Text(item['status']?.toString() ?? ''),
+          children: [SelectableText(item['output']?.toString() ?? item['error']?.toString() ?? 'Hakuna matokeo.')],
+        )),
+        if (runResult!['note'] != null) Text(runResult!['note'].toString(), style: const TextStyle(fontSize:11,color:Colors.orangeAccent)),
       ]))),
       const SizedBox(height: 8),
+      const Text('Katalogi ya subagents', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
       TextField(controller: search, onChanged: (_) => setState(() {}), decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Tafuta subagent...', border: OutlineInputBorder())),
       const SizedBox(height: 8),
       DropdownButtonFormField<String>(value: category, decoration: const InputDecoration(labelText: 'Kundi'), items: [
@@ -127,9 +207,9 @@ class _SubagentsCatalogPageState extends State<SubagentsCatalogPage> {
       ...visible.map((agent) => Card(child: ListTile(
         leading: Icon(agent.safety == 'authorized_scope' || agent.safety == 'owned_assets' ? Icons.shield_outlined : Icons.smart_toy_outlined, color: const Color(0xFF9A91FF)),
         title: Text(agent.name),
-        subtitle: Text('${agent.group}\n${agent.description}', maxLines: 3, overflow: TextOverflow.ellipsis),
+        subtitle: Text('\${agent.group}\\n\${agent.description}', maxLines: 3, overflow: TextOverflow.ellipsis),
         isThreeLine: true,
-        trailing: const Icon(Icons.lock_outline, size: 16),
+        trailing: const Icon(Icons.hub_outlined, size: 16),
       ))),
       if (visible.isEmpty) const Padding(padding: EdgeInsets.all(20), child: Text('Hakuna subagent aliyepatikana.')),
       const Divider(height: 28),
