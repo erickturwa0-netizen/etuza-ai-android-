@@ -5,6 +5,7 @@ import 'dart:math';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class _PortResult {
   const _PortResult(this.port, this.open);
@@ -32,7 +33,12 @@ class _NetworkLabPageState extends State<NetworkLabPage> {
   List<String> _localAddresses = [];
   Map<String, dynamic>? _isp;
   List<_PortResult> _scanResults = [];
+  List<Map<String, dynamic>> _serverProfiles = [];
+  List<Map<String, dynamic>> _profileTestResults = [];
+  String? _selectedProfileId;
   bool _loadingNetwork = false;
+  bool _loadingProfiles = false;
+  bool _testingProfiles = false;
   bool _lookingUpIsp = false;
   bool _testingTunnel = false;
   bool _scanning = false;
@@ -172,8 +178,173 @@ class _NetworkLabPageState extends State<NetworkLabPage> {
     }
   }
 
-  InternetAddress _resolverAddress() {
-    final raw = _resolver.text.trim();
+  Future<void> _loadServerProfiles() async {
+    if (_loadingProfiles) return;
+    final token = Supabase.instance.client.auth.currentSession?.accessToken;
+    if (token == null) {
+      setState(() => _networkError = 'Admin session haipo. Ingia tena.');
+      return;
+    }
+    setState(() {
+      _loadingProfiles = true;
+      _networkError = null;
+    });
+    try {
+      final request = await _http.postUrl(Uri.parse(
+        'https://etuza-tunnel-plus-web-etuzakis-projects.vercel.app/api/ai-chat',
+      ));
+      request.headers.set(
+        HttpHeaders.authorizationHeader,
+        'Bearer $token',
+      );
+      request.headers.contentType = ContentType.json;
+      request.add(utf8.encode(jsonEncode({
+        'agentAction': 'network_profiles_list',
+      })));
+      final response = await request.close().timeout(
+        const Duration(seconds: 25),
+      );
+      final raw = await response.transform(utf8.decoder).join();
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map ||
+          response.statusCode < 200 ||
+          response.statusCode >= 300 ||
+          decoded['success'] != true) {
+        throw Exception(decoded is Map
+            ? (decoded['error']?.toString() ?? 'Server profiles hazikupatikana.')
+            : 'Server response si sahihi.');
+      }
+      final profiles = (decoded['profiles'] as List? ?? [])
+          .whereType<Map>()
+          .map((item) => Map<String, dynamic>.from(item))
+          .where((item) =>
+              (item['host']?.toString().trim().isNotEmpty ?? false) &&
+              (item['dnsResolver']?.toString().trim().isNotEmpty ?? false))
+          .toList();
+      if (!mounted) return;
+      setState(() {
+        _serverProfiles = profiles;
+        _profileTestResults = [];
+        _selectedProfileId = profiles.isEmpty
+            ? null
+            : profiles.first['id']?.toString();
+        _loadingProfiles = false;
+      });
+      if (profiles.isEmpty) {
+        setState(() => _networkError = 'Hakuna server profiles zilizo enabled zenye host na DNS resolver.');
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loadingProfiles = false;
+        _networkError = e.toString().replaceFirst('Exception: ', '');
+      });
+    }
+  }
+
+  String _resolverForProfile(Map<String, dynamic> profile) =>
+      (profile['dnsResolver']?.toString() ?? '').trim().split(':').first;
+
+  bool _profileEngineSupported(String type) {
+    final normalized = type.toLowerCase();
+    return normalized.contains('dnstt') || normalized.contains('slipstream');
+  }
+
+  void _applySelectedProfile(String? id) {
+    if (id == null) return;
+    final matches = _serverProfiles.where(
+      (profile) => profile['id']?.toString() == id,
+    );
+    if (matches.isEmpty) return;
+    final profile = matches.first;
+    setState(() => _selectedProfileId = id);
+    _host.text = profile['host']?.toString() ?? '';
+    _resolver.text = _resolverForProfile(profile);
+    _sshPort.text = (profile['sshPort'] ?? 22).toString();
+  }
+
+  Future<Map<String, dynamic>> _testServerProfile(
+    Map<String, dynamic> profile,
+  ) async {
+    final host = (profile['host']?.toString() ?? '').trim();
+    final resolver = _resolverForProfile(profile);
+    final rawPort = profile['sshPort'];
+    final sshPort = rawPort is num
+        ? rawPort.toInt()
+        : int.tryParse(rawPort?.toString() ?? '') ?? 22;
+    final type = profile['tunnelType']?.toString() ?? 'unknown';
+    final supported = _profileEngineSupported(type);
+    if (!_validHost(host) ||
+        InternetAddress.tryParse(resolver)?.type != InternetAddressType.IPv4 ||
+        sshPort < 1 ||
+        sshPort > 65535) {
+      return {
+        ...profile,
+        'dnsReachable': false,
+        'sshReachable': false,
+        'engineSupported': supported,
+        'diagnosticError': 'Profile host, resolver au SSH port si sahihi.',
+      };
+    }
+    final values = await Future.wait([
+      _probeDnsUdp(resolver),
+      _probeTcp(host, sshPort),
+    ]);
+    return {
+      ...profile,
+      'dnsReachable': values[0],
+      'sshReachable': values[1],
+      'engineSupported': supported,
+      'diagnosticError': '',
+    };
+  }
+
+  Future<void> _runProfileAdvisor() async {
+    if (_testingProfiles) return;
+    if (_serverProfiles.isEmpty) {
+      await _loadServerProfiles();
+      if (_serverProfiles.isEmpty || !mounted) return;
+    }
+    setState(() {
+      _testingProfiles = true;
+      _profileTestResults = [];
+    });
+    try {
+      final results = <Map<String, dynamic>>[];
+      final profiles = _serverProfiles.take(20).toList();
+      for (var index = 0; index < profiles.length; index += 4) {
+        final batch = profiles.skip(index).take(4);
+        results.addAll(await Future.wait(
+          batch.map(_testServerProfile),
+        ));
+      }
+      int score(Map<String, dynamic> result) {
+        final dns = result['dnsReachable'] == true;
+        final ssh = result['sshReachable'] == true;
+        final supported = result['engineSupported'] == true;
+        if (supported && dns && ssh) return 0;
+        if (supported && (dns || ssh)) return 1;
+        if (dns && ssh) return 2;
+        if (dns || ssh) return 3;
+        return 4;
+      }
+      results.sort((a, b) => score(a).compareTo(score(b)));
+      if (!mounted) return;
+      setState(() {
+        _profileTestResults = results;
+        _testingProfiles = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _testingProfiles = false;
+        _networkError = e.toString().replaceFirst('Exception: ', '');
+      });
+    }
+  }
+
+  InternetAddress _resolverAddress([String? configured]) {
+    final raw = (configured ?? _resolver.text).trim().split(':').first;
     final address = InternetAddress.tryParse(raw);
     if (address == null || address.type != InternetAddressType.IPv4) {
       throw Exception('DNS resolver iwe IPv4 address, mfano 8.8.8.8.');
@@ -181,8 +352,8 @@ class _NetworkLabPageState extends State<NetworkLabPage> {
     return address;
   }
 
-  Future<bool> _probeDnsUdp() async {
-    final server = _resolverAddress();
+  Future<bool> _probeDnsUdp([String? configuredResolver]) async {
+    final server = _resolverAddress(configuredResolver);
     final id = Random.secure().nextInt(65536);
     final labels = 'example.com'.split('.');
     final query = <int>[
@@ -257,8 +428,7 @@ class _NetworkLabPageState extends State<NetworkLabPage> {
       socket.destroy();
       return true;
     } catch (_) {
-      // TCP may still be reachable even when TLS certificate/handshake fails.
-      return _probeTcp(host, port);
+      return false;
     }
   }
 
@@ -588,6 +758,120 @@ class _NetworkLabPageState extends State<NetworkLabPage> {
                     Text('Connection type: ${_isp!['type']}'),
                   if ((_isp!['location']?.toString() ?? '').isNotEmpty)
                     Text('Approximate IP location: ${_isp!['location']}'),
+                ],
+              ],
+            ),
+          ),
+        ),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'ETUZA server profile advisor',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Inasoma server profiles zilizo enabled kutoka ETUZA website bila kupakua SSH passwords, private keys au UUID secrets. Inapima DNS UDP na SSH TCP kutoka kwenye mtandao huu.',
+                  style: TextStyle(color: Colors.white70, fontSize: 11),
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: _loadingProfiles ? null : _loadServerProfiles,
+                    icon: _loadingProfiles
+                        ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.cloud_download_outlined),
+                    label: Text(_loadingProfiles
+                        ? 'Inapakia profiles...'
+                        : 'Pakia ETUZA server profiles'),
+                  ),
+                ),
+                if (_serverProfiles.isNotEmpty) ...[
+                  DropdownButtonFormField<String>(
+                    value: _selectedProfileId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Chagua profile ya kuijaribu',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: _serverProfiles.map((profile) {
+                      final id = profile['id']?.toString() ?? '';
+                      final name = profile['name']?.toString() ?? 'ETUZA server';
+                      final type = profile['tunnelType']?.toString() ?? 'unknown';
+                      return DropdownMenuItem<String>(
+                        value: id,
+                        child: Text('$name • $type', overflow: TextOverflow.ellipsis),
+                      );
+                    }).toList(),
+                    onChanged: _applySelectedProfile,
+                  ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: _testingProfiles ? null : _runProfileAdvisor,
+                      icon: _testingProfiles
+                          ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Icon(Icons.auto_awesome),
+                      label: Text(_testingProfiles
+                          ? 'Inapima profiles...'
+                          : 'Pima na panga tunnel candidates'),
+                    ),
+                  ),
+                ],
+                if (_profileTestResults.isNotEmpty) ...[
+                  const Divider(height: 20),
+                  const Text(
+                    'Matokeo na candidates',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  ..._profileTestResults.map((item) {
+                    final name = item['name']?.toString() ?? 'ETUZA server';
+                    final type = item['tunnelType']?.toString() ?? 'unknown';
+                    final dns = item['dnsReachable'] == true;
+                    final ssh = item['sshReachable'] == true;
+                    final supported = item['engineSupported'] == true;
+                    final candidate = dns && ssh && supported;
+                    final status = candidate
+                        ? 'CANDIDATE'
+                        : (dns && ssh && !supported)
+                            ? 'ENGINE HAIJAHAKIKISHWA'
+                            : (dns || ssh)
+                                ? 'PARTIAL'
+                                : 'NO PATH';
+                    final color = candidate
+                        ? Colors.greenAccent
+                        : (dns || ssh)
+                            ? Colors.orangeAccent
+                            : Colors.white60;
+                    return Card(
+                      child: ListTile(
+                        onTap: () => _applySelectedProfile(item['id']?.toString()),
+                        title: Text(name),
+                        subtitle: Text(
+                          '$type • DNS: \${dns ? 'OK' : 'No'} • SSH: \${ssh ? 'OK' : 'No'}',
+                        ),
+                        trailing: Text(
+                          status,
+                          style: TextStyle(
+                            color: color,
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        isThreeLine: false,
+                      ),
+                    );
+                  }),
+                  const Text(
+                    'CANDIDATE ina maana DNS na SSH ports zimejibu na type inalingana na engine ya sasa. Bado si uthibitisho wa DNSTT/Slipstream handshake wala kasi; fungua ETUZA Tunnel uunganishe na uthibitishe connection.',
+                    style: TextStyle(color: Colors.orangeAccent, fontSize: 11),
+                  ),
                 ],
               ],
             ),
