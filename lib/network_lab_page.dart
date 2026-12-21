@@ -263,6 +263,18 @@ class _NetworkLabPageState extends State<NetworkLabPage> {
     _sshPort.text = (profile['sshPort'] ?? 22).toString();
   }
 
+  Future<Map<String, dynamic>> _timeProbe(
+    Future<bool> Function() action,
+  ) async {
+    final stopwatch = Stopwatch()..start();
+    final reachable = await action();
+    stopwatch.stop();
+    return {
+      'reachable': reachable,
+      'latencyMs': stopwatch.elapsedMilliseconds,
+    };
+  }
+
   Future<Map<String, dynamic>> _testServerProfile(
     Map<String, dynamic> profile,
   ) async {
@@ -287,13 +299,15 @@ class _NetworkLabPageState extends State<NetworkLabPage> {
       };
     }
     final values = await Future.wait([
-      _probeDnsUdp(resolver),
-      _probeTcp(host, sshPort),
+      _timeProbe(() => _probeDnsUdp(resolver)),
+      _timeProbe(() => _probeTcp(host, sshPort)),
     ]);
     return {
       ...profile,
-      'dnsReachable': values[0],
-      'sshReachable': values[1],
+      'dnsReachable': values[0]['reachable'] == true,
+      'dnsLatencyMs': values[0]['latencyMs'],
+      'sshReachable': values[1]['reachable'] == true,
+      'sshLatencyMs': values[1]['latencyMs'],
       'engineSupported': supported,
       'diagnosticError': '',
     };
@@ -328,7 +342,15 @@ class _NetworkLabPageState extends State<NetworkLabPage> {
         if (dns || ssh) return 3;
         return 4;
       }
-      results.sort((a, b) => score(a).compareTo(score(b)));
+      results.sort((a, b) {
+        final rank = score(a).compareTo(score(b));
+        if (rank != 0) return rank;
+        final aLatency = (a['dnsLatencyMs'] is num ? (a['dnsLatencyMs'] as num).toInt() : 999999) +
+            (a['sshLatencyMs'] is num ? (a['sshLatencyMs'] as num).toInt() : 999999);
+        final bLatency = (b['dnsLatencyMs'] is num ? (b['dnsLatencyMs'] as num).toInt() : 999999) +
+            (b['sshLatencyMs'] is num ? (b['sshLatencyMs'] as num).toInt() : 999999);
+        return aLatency.compareTo(bLatency);
+      });
       if (!mounted) return;
       setState(() {
         _profileTestResults = results;
@@ -824,6 +846,14 @@ class _NetworkLabPageState extends State<NetworkLabPage> {
                     ),
                   ),
                 ],
+                if (_isp != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      'Network context: ${_isp!['isp']} • ASN ${_isp!['asn']}. Candidate order uses observed DNS/SSH success and latency, not ISP name alone.',
+                      style: const TextStyle(color: Colors.white70, fontSize: 11),
+                    ),
+                  ),
                 if (_profileTestResults.isNotEmpty) ...[
                   const Divider(height: 20),
                   const Text(
@@ -854,7 +884,7 @@ class _NetworkLabPageState extends State<NetworkLabPage> {
                         onTap: () => _applySelectedProfile(item['id']?.toString()),
                         title: Text(name),
                         subtitle: Text(
-                          '$type • DNS: ${dns ? 'OK' : 'No'} • SSH: ${ssh ? 'OK' : 'No'}',
+                          '$type • DNS: ${dns ? 'OK ${item['dnsLatencyMs']}ms' : 'No'} • SSH: ${ssh ? 'OK ${item['sshLatencyMs']}ms' : 'No'}',
                         ),
                         trailing: Text(
                           status,
