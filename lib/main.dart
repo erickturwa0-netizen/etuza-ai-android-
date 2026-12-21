@@ -327,7 +327,7 @@ $domSnapshot
   ).hasMatch(prompt);
 
   bool _isMemorySaveIntent(String prompt) => RegExp(
-    r'^\\s*(kumbuka (kwamba|kuwa|hili|hii|haya)|hifadhi (hili|hii|kwenye memory)|remember (this|that)|save (this|to memory))',
+    r'^\s*(kumbuka (kwamba|kuwa|hili|hii|haya)|hifadhi (hili|hii|kwenye memory)|remember (this|that)|save (this|to memory))',
     caseSensitive: false,
   ).hasMatch(prompt);
 
@@ -357,7 +357,7 @@ $domSnapshot
 
   Future<String> _saveChatMemory(String token, String prompt) async {
     var content = prompt.replaceFirst(
-      RegExp(r'^\\s*(kumbuka (kwamba|kuwa|hili|hii|haya)|hifadhi (hili|hii|kwenye memory)|remember (this|that)|save (this|to memory))\\s*[:,-]?\\s*', caseSensitive: false),
+      RegExp(r'^\s*(kumbuka (kwamba|kuwa|hili|hii|haya)|hifadhi (hili|hii|kwenye memory)|remember (this|that)|save (this|to memory))\s*[:,-]?\s*', caseSensitive: false),
       '',
     ).trim();
     if (content.isEmpty) content = prompt.trim();
