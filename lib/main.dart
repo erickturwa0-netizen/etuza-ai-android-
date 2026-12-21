@@ -476,13 +476,13 @@ $domSnapshot
         '• ' + (task['title']?.toString() ?? 'Ratiba') +
         ' — ' + (task['status']?.toString() ?? 'unknown') +
         ' — ' + (task['next_run_at']?.toString() ?? 'muda haujapangwa')
-      ).join('\\n');
+      ).join('\n');
       final runs = (response['runs'] as List? ?? []).whereType<Map>().take(5).map((run) =>
         '• ' + (run['status']?.toString() ?? 'run') +
         ' — ' + (run['created_at']?.toString() ?? '')
-      ).join('\\n');
-      return 'Ratiba zako (' + tasks.length.toString() + '):\\n' + lines +
-          (runs.isEmpty ? '' : '\\n\\nKazi za hivi karibuni:\\n' + runs);
+      ).join('\n');
+      return 'Ratiba zako (' + tasks.length.toString() + '):\n' + lines +
+          (runs.isEmpty ? '' : '\n\nKazi za hivi karibuni:\n' + runs);
     }
     final candidates = tasks.where((task) =>
       wantsPause ? task['status'] == 'active' :
@@ -491,7 +491,7 @@ $domSnapshot
     ).toList();
     final matched = candidates.where((task) {
       final title = (task['title']?.toString() ?? '').toLowerCase();
-      return title.isNotEmpty && (lower.contains(title) || title.split(RegExp(r'\\s+')).where((word) => word.length > 3).any(lower.contains));
+      return title.isNotEmpty && (lower.contains(title) || title.split(RegExp(r'\s+')).where((word) => word.length > 3).any(lower.contains));
     }).toList();
     final selected = matched.length == 1 ? matched.first : candidates.length == 1 ? candidates.first : null;
     if (selected == null) {
@@ -521,7 +521,7 @@ $domSnapshot
       (action == 'pause' ? ' imesimamishwa.' : action == 'resume' ? ' imeendelezwa.' : ' imefutwa.');
   }
 
-    String _recentConversationContext() {
+      String _recentConversationContext() {
     final recent = messages.length > 32
         ? messages.sublist(messages.length - 32)
         : messages;
