@@ -1,8 +1,16 @@
 // ignore_for_file: deprecated_member_use
 
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
 import 'agent_tools_page.dart';
 import 'whatsapp_group_agent_page.dart';
+
+const _telegramAuthEndpoint =
+    'https://etuza-tunnel-plus-web-etuzakis-projects.vercel.app/api/telegram-auth';
 
 class ConnectorsPage extends StatelessWidget {
   const ConnectorsPage({super.key});
@@ -33,12 +41,12 @@ class ConnectorsPage extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Unganisha huduma zako',
+                      Text('Unganisha akaunti zako',
                           style: TextStyle(
                               fontWeight: FontWeight.bold, fontSize: 16)),
                       SizedBox(height: 4),
                       Text(
-                        'Weka connectors sehemu moja. ETUZA AI hutumia ruhusa za akaunti ulizounganisha.',
+                        'Hapa unaunganisha akaunti zako halisi. Telegram ni personal session ya namba yako; WhatsApp ni linked-device connection.',
                         style: TextStyle(
                             color: Colors.white60,
                             fontSize: 12,
@@ -51,49 +59,50 @@ class ConnectorsPage extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 18),
-          const Text('Messaging connectors',
+          const Text('Messaging accounts',
               style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
-          _ConnectorCard(
-            icon: Icons.send_rounded,
-            iconColor: const Color(0xFF54B7E8),
-            title: 'Telegram Bot',
-            subtitle:
-                'Unganisha bot kupitia BotFather. Tumia tools za Telegram kutuma ujumbe, kusoma updates na kufanya kazi kwenye group ambako bot imeongezwa.',
-            status: 'Telegram toolkit • Composio',
-            buttonText: 'Unganisha Telegram',
-            onTap: () => Navigator.of(context).push(MaterialPageRoute(
-              builder: (_) => const AgentToolsPage(
-                initialQuery:
-                    'Telegram bot get bot info, get chat details, send messages and manage group operations',
-                initialToolkit: 'telegram',
-              ),
-            )),
-          ),
+          const _TelegramAccountConnector(),
           const SizedBox(height: 10),
           _ConnectorCard(
-            icon: Icons.chat_bubble_outline_rounded,
+            icon: Icons.qr_code_2_rounded,
             iconColor: const Color(0xFF53D18C),
-            title: 'WhatsApp Group Agent',
+            title: 'WhatsApp Linked Device',
             subtitle:
-                'Agent uliyoanza kuunda. Kwa sasa bado ni Demo Mode; haijaunganishwa na akaunti halisi ya WhatsApp.',
-            status: 'Demo mode • live transport haijawekwa',
+                'Hii ni akaunti yako ya kawaida kupitia Linked Devices/QR, si WhatsApp Bot. QR pairing ya live bado haijaunganishwa kwenye server.',
+            status: 'QR transport inahitaji persistent worker',
             buttonText: 'Fungua WhatsApp Agent',
             onTap: () => Navigator.of(context).push(MaterialPageRoute(
               builder: (_) => const WhatsAppGroupAgentPage(),
             )),
           ),
           const SizedBox(height: 20),
-          const Text('Universal tool calling',
+          const Text('Tool calling & web search',
               style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
           _ConnectorCard(
+            icon: Icons.travel_explore_rounded,
+            iconColor: const Color(0xFF73B7FF),
+            title: 'Website Search & Research',
+            subtitle:
+                'Tafuta tovuti, habari mpya, scrape webpage na fanya research. ETUZA AI hutafuta tool inayofaa kwenye katalogi ya Composio.',
+            status: 'SERPER • FIRECRAWL • EXA + 2,000+ integrations',
+            buttonText: 'Fungua Web Search',
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) => const AgentToolsPage(
+                initialQuery:
+                    'Search the public web for the latest information and return relevant results with titles, URLs, snippets and dates. Prefer SERPER_SEARCH_WEB or FIRECRAWL_SEARCH. Also find news search and webpage scraping tools.',
+              ),
+            )),
+          ),
+          const SizedBox(height: 10),
+          _ConnectorCard(
             icon: Icons.build_circle_outlined,
             iconColor: const Color(0xFFB7A7FF),
-            title: '1,500+ App Integrations',
+            title: 'Universal API Tools',
             subtitle:
-                'Tafuta tool kwa kazi unayotaka. Composio hupata schemas, connection links na utekelezaji wa zana zinazohitajika bila kupakia katalogi yote.',
-            status: 'Dynamic discovery • Composio',
+                'Tafuta tool kwa kazi unayotaka. Schemas na actions hupakiwa pale zinapohitajika, badala ya kupakia maelfu ya definitions kwenye simu.',
+            status: 'Dynamic tool discovery • Composio',
             buttonText: 'Fungua ETUZA Tools',
             onTap: () => Navigator.of(context).push(MaterialPageRoute(
               builder: (_) => const AgentToolsPage(),
@@ -101,11 +110,486 @@ class ConnectorsPage extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           const Text(
-            'Telegram connector hii inaunganisha Telegram Bot pekee, si akaunti binafsi ya Telegram. Tengeneza bot kupitia @BotFather, kisha iunganishe kupitia ukurasa salama wa Composio. Ili ifanye kazi kwenye group, ongeza bot kwenye group na upe admin rights zinazohitajika. WhatsApp bado Demo Mode hadi transport ya live na QR pairing viunganishwe.',
+            'Telegram account session iliyopo kwenye website ya ETUZA HUB ndiyo inatumiwa hapa pia. Ukichagua Disconnect, Telegram itaondolewa pia kwenye ETUZA HUB na Telegram channel imports zitasimama. WhatsApp QR pairing bado inahitaji service inayoendelea kufanya kazi muda wote; Vercel serverless function pekee haiwezi kushikilia linked-device socket.',
             style: TextStyle(
                 color: Colors.white54, fontSize: 11, height: 1.45),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _TelegramAccountConnector extends StatefulWidget {
+  const _TelegramAccountConnector();
+
+  @override
+  State<_TelegramAccountConnector> createState() =>
+      _TelegramAccountConnectorState();
+}
+
+class _TelegramAccountConnectorState extends State<_TelegramAccountConnector> {
+  final emailController = TextEditingController();
+  final adminPasswordController = TextEditingController();
+  final phoneController = TextEditingController();
+  final codeController = TextEditingController();
+  final twoStepController = TextEditingController();
+
+  bool loading = false;
+  bool adminRequired = false;
+  String? error;
+  String? notice;
+  Map<String, dynamic> account = const {};
+
+  bool get isAdmin =>
+      Supabase.instance.client.auth.currentUser?.appMetadata['role'] ==
+      'admin';
+
+  String get status => account['status']?.toString() ?? 'not_configured';
+
+  String get accountLabel {
+    final username = account['telegramUsername']?.toString();
+    if (username != null && username.isNotEmpty) return '@' + username;
+    final displayName = account['displayName']?.toString();
+    if (displayName != null && displayName.isNotEmpty) return displayName;
+    return account['phoneMask']?.toString() ?? 'Telegram account';
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    adminRequired = !isAdmin;
+    if (!adminRequired) _loadStatus();
+  }
+
+  @override
+  void dispose() {
+    emailController.dispose();
+    adminPasswordController.dispose();
+    phoneController.dispose();
+    codeController.dispose();
+    twoStepController.dispose();
+    super.dispose();
+  }
+
+  Future<Map<String, dynamic>> _request({
+    required String method,
+    Map<String, dynamic> body = const {},
+  }) async {
+    final session = Supabase.instance.client.auth.currentSession;
+    if (session == null) {
+      throw Exception('Ingia kwanza kwenye akaunti ya admin ya ETUZA.');
+    }
+    final client = HttpClient();
+    try {
+      final uri = Uri.parse(_telegramAuthEndpoint);
+      final request =
+          method == 'GET' ? await client.getUrl(uri) : await client.postUrl(uri);
+      request.headers.set(
+          HttpHeaders.authorizationHeader, 'Bearer ' + session.accessToken);
+      request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+      if (method != 'GET') {
+        request.headers.contentType = ContentType.json;
+        request.write(jsonEncode(body));
+      }
+      final response =
+          await request.close().timeout(const Duration(seconds: 45));
+      final raw = await response.transform(utf8.decoder).join();
+      dynamic decoded;
+      try {
+        decoded = jsonDecode(raw);
+      } catch (_) {
+        throw Exception('Telegram server imerudisha majibu yasiyoeleweka.');
+      }
+      if (decoded is! Map) {
+        throw Exception('Majibu ya Telegram server si sahihi.');
+      }
+      final result = Map<String, dynamic>.from(decoded);
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw Exception(result['error']?.toString() ??
+            'Telegram request imeshindwa (' +
+                response.statusCode.toString() +
+                ').');
+      }
+      return result;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  Future<void> _signInAdmin() async {
+    if (loading) return;
+    setState(() {
+      loading = true;
+      error = null;
+      notice = null;
+    });
+    try {
+      final response =
+          await Supabase.instance.client.auth.signInWithPassword(
+        email: emailController.text.trim(),
+        password: adminPasswordController.text,
+      );
+      if (response.user?.appMetadata['role'] != 'admin') {
+        await Supabase.instance.client.auth.signOut();
+        await Supabase.instance.client.auth.signInAnonymously();
+        throw Exception(
+            'Akaunti hii si admin wa ETUZA. Tumia akaunti yenye admin role.');
+      }
+      adminPasswordController.clear();
+      if (!mounted) return;
+      setState(() {
+        adminRequired = false;
+        notice = 'Admin login imekubaliwa.';
+      });
+      await _loadStatus();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        loading = false;
+        error = e.toString().replaceFirst('Exception: ', '');
+      });
+    }
+  }
+
+  Future<void> _loadStatus() async {
+    if (!isAdmin) {
+      if (mounted) setState(() => adminRequired = true);
+      return;
+    }
+    setState(() {
+      loading = true;
+      error = null;
+    });
+    try {
+      final result = await _request(method: 'GET');
+      if (!mounted) return;
+      setState(() {
+        account = result;
+        loading = false;
+        adminRequired = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        loading = false;
+        error = e.toString().replaceFirst('Exception: ', '');
+      });
+    }
+  }
+
+  Future<void> _sendCode() async {
+    if (loading) return;
+    setState(() {
+      loading = true;
+      error = null;
+      notice = null;
+    });
+    try {
+      final result = await _request(
+        method: 'POST',
+        body: {
+          'action': 'sendCode',
+          'phone': phoneController.text.trim(),
+        },
+      );
+      if (!mounted) return;
+      setState(() {
+        account = {...account, ...result};
+        loading = false;
+        notice = result['codeDelivery'] == 'telegram_app'
+            ? 'Telegram imetuma login code ndani ya Telegram app.'
+            : 'Telegram imetuma login code.';
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        loading = false;
+        error = e.toString().replaceFirst('Exception: ', '');
+      });
+    }
+  }
+
+  Future<void> _verifyCode() async {
+    if (loading) return;
+    setState(() {
+      loading = true;
+      error = null;
+      notice = null;
+    });
+    try {
+      final result = await _request(
+        method: 'POST',
+        body: {
+          'action': 'verifyCode',
+          'code': codeController.text.trim(),
+        },
+      );
+      if (!mounted) return;
+      setState(() {
+        account = {...account, ...result};
+        loading = false;
+        notice = result['needsPassword'] == true
+            ? 'Telegram inahitaji 2-Step Verification password.'
+            : 'Telegram account imeunganishwa.';
+      });
+      if (result['status'] == 'connected') codeController.clear();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        loading = false;
+        error = e.toString().replaceFirst('Exception: ', '');
+      });
+    }
+  }
+
+  Future<void> _verifyTwoStepPassword() async {
+    if (loading) return;
+    setState(() {
+      loading = true;
+      error = null;
+      notice = null;
+    });
+    try {
+      final result = await _request(
+        method: 'POST',
+        body: {
+          'action': 'verifyPassword',
+          'password': twoStepController.text,
+        },
+      );
+      if (!mounted) return;
+      twoStepController.clear();
+      setState(() {
+        account = {...account, ...result};
+        loading = false;
+        notice = 'Telegram account imeunganishwa kikamilifu.';
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        loading = false;
+        error = e.toString().replaceFirst('Exception: ', '');
+      });
+    }
+  }
+
+  Future<void> _disconnect() async {
+    final approved = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Disconnect Telegram?'),
+        content: const Text(
+          'Telegram session hii inashirikiwa na ETUZA HUB. Ukiendelea, uta-logout pia Telegram kwenye ETUZA HUB na channel imports zitasimama. Una uhakika?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Ghairi'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Disconnect'),
+          ),
+        ],
+      ),
+    );
+    if (approved != true || !mounted) return;
+    setState(() {
+      loading = true;
+      error = null;
+      notice = null;
+    });
+    try {
+      final result = await _request(
+        method: 'POST',
+        body: {'action': 'disconnect'},
+      );
+      if (!mounted) return;
+      setState(() {
+        account = {...account, ...result};
+        loading = false;
+        notice = 'Telegram session imekatishwa.';
+        codeController.clear();
+        twoStepController.clear();
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        loading = false;
+        error = e.toString().replaceFirst('Exception: ', '');
+      });
+    }
+  }
+
+  Widget _field({
+    required TextEditingController controller,
+    required String label,
+    String? hint,
+    bool password = false,
+    TextInputType? keyboardType,
+  }) {
+    return TextField(
+      controller: controller,
+      obscureText: password,
+      keyboardType: keyboardType,
+      autocorrect: false,
+      enableSuggestions: !password,
+      decoration: InputDecoration(
+        labelText: label,
+        hintText: hint,
+        filled: true,
+        fillColor: const Color(0xFF0D1424),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    );
+  }
+
+  Widget _button(String label, VoidCallback? action, {bool filled = true}) {
+    return SizedBox(
+      width: double.infinity,
+      child: filled
+          ? FilledButton(
+              onPressed: loading ? null : action,
+              child: Text(loading ? 'Inachakata...' : label),
+            )
+          : OutlinedButton(
+              onPressed: loading ? null : action,
+              child: Text(label),
+            ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final connected = status == 'connected';
+    return Card(
+      color: const Color(0xFF151B2B),
+      margin: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const CircleAvatar(
+                  backgroundColor: Color(0xFF17334B),
+                  child: Icon(Icons.telegram, color: Color(0xFF54B7E8)),
+                ),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Text('Telegram Personal Account',
+                      style:
+                          TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+                ),
+                if (connected)
+                  const Chip(
+                    avatar: Icon(Icons.check_circle,
+                        size: 15, color: Colors.greenAccent),
+                    label: Text('Connected'),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              connected
+                  ? 'Imeunganishwa kama ' + accountLabel
+                  : 'Ingia kwa namba yako ya Telegram. Code itatumwa Telegram app au SMS, kisha weka 2-Step Verification ikihitajika.',
+              style: const TextStyle(
+                  color: Colors.white70, fontSize: 12, height: 1.4),
+            ),
+            if (adminRequired) ...[
+              const SizedBox(height: 12),
+              const Text(
+                'Admin login inahitajika ili kutumia Telegram session iliyo hifadhiwa kwenye ETUZA HUB.',
+                style: TextStyle(color: Colors.orangeAccent, fontSize: 12),
+              ),
+              const SizedBox(height: 10),
+              _field(
+                controller: emailController,
+                label: 'Admin email',
+                keyboardType: TextInputType.emailAddress,
+              ),
+              const SizedBox(height: 8),
+              _field(
+                controller: adminPasswordController,
+                label: 'Admin password',
+                password: true,
+              ),
+              const SizedBox(height: 8),
+              _button('Ingia kama admin', _signInAdmin),
+            ] else if (connected) ...[
+              const SizedBox(height: 12),
+              _button('Disconnect Telegram', _disconnect, filled: false),
+            ] else if (status == 'password_required') ...[
+              const SizedBox(height: 12),
+              _field(
+                controller: twoStepController,
+                label: 'Telegram 2-Step Verification password',
+                password: true,
+              ),
+              const SizedBox(height: 8),
+              _button('Thibitisha password', _verifyTwoStepPassword),
+            ] else if (status == 'code_sent') ...[
+              const SizedBox(height: 12),
+              Text(
+                'Code imetumwa kwa ' +
+                    (account['phoneMask']?.toString() ?? 'namba yako') +
+                    '.',
+                style: const TextStyle(
+                    color: Colors.lightBlueAccent, fontSize: 12),
+              ),
+              const SizedBox(height: 8),
+              _field(
+                controller: codeController,
+                label: 'Telegram login code',
+                keyboardType: TextInputType.number,
+              ),
+              const SizedBox(height: 8),
+              _button('Thibitisha code', _verifyCode),
+              const SizedBox(height: 6),
+              _button('Tuma code nyingine', _sendCode, filled: false),
+            ] else ...[
+              if (account['configured'] != true)
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    'API ID/API HASH za Telegram hazijawekwa. Zihifadhi kwanza kwenye ETUZA HUB → Telegram Account settings.',
+                    style:
+                        TextStyle(color: Colors.orangeAccent, fontSize: 12),
+                  ),
+                ),
+              _field(
+                controller: phoneController,
+                label: 'Namba ya Telegram',
+                hint: '+2557XXXXXXXX',
+                keyboardType: TextInputType.phone,
+              ),
+              const SizedBox(height: 8),
+              _button(
+                'Tuma login code',
+                account['configured'] == true ? _sendCode : null,
+              ),
+            ],
+            if (loading) ...[
+              const SizedBox(height: 8),
+              const LinearProgressIndicator(minHeight: 2),
+            ],
+            if (error != null) ...[
+              const SizedBox(height: 8),
+              Text(error!,
+                  style:
+                      const TextStyle(color: Colors.orangeAccent, fontSize: 12)),
+            ],
+            if (notice != null) ...[
+              const SizedBox(height: 8),
+              Text(notice!,
+                  style:
+                      const TextStyle(color: Colors.lightBlueAccent, fontSize: 12)),
+            ],
+          ],
+        ),
       ),
     );
   }
