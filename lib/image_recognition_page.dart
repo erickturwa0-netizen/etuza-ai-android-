@@ -101,7 +101,8 @@ class _ImageRecognitionPageState extends State<ImageRecognitionPage> {
   }
 
   Future<void> _askAi() async {
-    if (_askingAi || (_labels.isEmpty && _recognizedText.trim().isEmpty)) {
+    if (_askingAi || _imagePath == null ||
+        (!_sendOriginalToCloud && _labels.isEmpty && _recognizedText.trim().isEmpty)) {
       return;
     }
     final session = Supabase.instance.client.auth.currentSession;
