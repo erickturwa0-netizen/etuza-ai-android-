@@ -127,7 +127,8 @@ class _SubagentsCatalogPageState extends State<SubagentsCatalogPage> {
       req.headers.set(HttpHeaders.authorizationHeader,'Bearer ${session.accessToken}');
       req.headers.contentType = ContentType.json;
       req.add(utf8.encode(jsonEncode({
-        'agentAction':'orchestrate',\n        'prompt':prompt,
+        'agentAction':'orchestrate',
+        'prompt':prompt,
         if (cyber) 'authorizedScope':scope.text.trim(),
         if (cyber) 'authorizationConfirmed':authorized,
       })));
