@@ -81,6 +81,8 @@ class _NetworkLabPageState extends State<NetworkLabPage> {
         return 'VPN';
       case ConnectivityResult.bluetooth:
         return 'Bluetooth';
+      case ConnectivityResult.satellite:
+        return 'Satellite';
       case ConnectivityResult.none:
         return 'Offline';
       case ConnectivityResult.other:
