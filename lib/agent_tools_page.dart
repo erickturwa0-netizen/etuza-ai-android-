@@ -452,7 +452,7 @@ class _AgentToolsPageState extends State<AgentToolsPage> {
                   onPressed: creatingSession
                       ? null
                       : () => _searchPreset(
-                            'Search the public web for the latest information about the user query. Return relevant pages with title, URL, snippets and dates. Prefer SERPER_SEARCH_WEB or FIRECRAWL_SEARCH.'),
+                            'Search the public web for the latest information about the user query. Return relevant pages with title, URL, snippets and dates. Discover suitable web-search actions from Exa, Tavily, Firecrawl, SerpAPI or another available search provider.'),
                 ),
                 ActionChip(
                   avatar: const Icon(Icons.newspaper_outlined, size: 17),
@@ -460,7 +460,7 @@ class _AgentToolsPageState extends State<AgentToolsPage> {
                   onPressed: creatingSession
                       ? null
                       : () => _searchPreset(
-                            'Search recent news articles for the user query. Return headlines, sources, publication dates and URLs. Prefer SERPER_SEARCH_NEWS.'),
+                            'Search recent news articles for the user query. Return headlines, sources, publication dates and URLs. Find an available news-search action from the connected tool catalog.'),
                 ),
                 ActionChip(
                   avatar: const Icon(Icons.language, size: 17),
@@ -468,7 +468,7 @@ class _AgentToolsPageState extends State<AgentToolsPage> {
                   onPressed: creatingSession
                       ? null
                       : () => _searchPreset(
-                            'Find tools to scrape a public website URL and extract readable content, metadata and links. Prefer FIRECRAWL_SCRAPE.'),
+                            'Find tools to scrape a public website URL and extract readable content, metadata and links. Prefer a suitable Firecrawl or Apify action when available.'),
                 ),
                 ActionChip(
                   avatar: const Icon(Icons.manage_search, size: 17),
@@ -476,7 +476,7 @@ class _AgentToolsPageState extends State<AgentToolsPage> {
                   onPressed: creatingSession
                       ? null
                       : () => _searchPreset(
-                            'Find web research tools that can search, retrieve webpage contents and produce cited research results. Prefer EXA_SEARCH and EXA_GET_CONTENTS_ACTION.'),
+                            'Find web research tools that can search, retrieve webpage contents and produce cited research results. Look for Exa search and get-contents actions or equivalent available tools.'),
                 ),
               ],
             ),
