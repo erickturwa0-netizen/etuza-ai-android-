@@ -25,7 +25,9 @@ import 'download_manager_page.dart';
 const supabaseUrl = 'https://vfdiuratrukfsubwldaq.supabase.co';
 const supabaseKey = 'sb_publishable_t_cOZ0Z0Z9QlIRQF-2YaLA_xJvLHxc8';
 const aiGateway = 'https://etuza-tunnel-plus-web-etuzakis-projects.vercel.app/api/ai-chat';
-const messagingGateway = 'https://etuza-tunnel-plus-web-etuzakis-projects.vercel.app/api/telegram-auth';
+const messagingGateway = 'https://etuza-tunnel-plus-web.vercel.app/api/telegram-auth';
+const memoryGateway = aiGateway;
+const scheduleGateway = aiGateway;
 
 typedef NativeChat = Pointer<Utf8> Function(Pointer<Utf8>, Pointer<Utf8>, Pointer<Utf8>, Pointer<Utf8>);
 typedef DartChat = Pointer<Utf8> Function(Pointer<Utf8>, Pointer<Utf8>, Pointer<Utf8>, Pointer<Utf8>);
@@ -319,7 +321,212 @@ $domSnapshot
     ).hasMatch(prompt);
   }
 
-  String _recentConversationContext() {
+  bool _isScheduleIntent(String prompt) => RegExp(
+    r'ratiba|schedule|kila siku|kila wiki|kila mwezi|kila baada ya|every day|every week|every month|remind me|nikumbushe|fanya (hii|hivyo) (baadaye|kesho)|run this later',
+    caseSensitive: false,
+  ).hasMatch(prompt);
+
+  bool _isScheduleManageIntent(String prompt) => RegExp(
+    r'ratiba zangu|onyesha ratiba|list schedules|pause schedule|simamisha ratiba|futa ratiba|cancel schedule|endelea na ratiba|resume schedule',
+    caseSensitive: false,
+  ).hasMatch(prompt);
+
+    bool _isMemorySaveIntent(String prompt) => RegExp(
+    r'^\s*(kumbuka (kwamba|kuwa|hili|hii|haya)|hifadhi (hili|hii|kwenye memory)|remember (this|that)|save (this|to memory))',
+    caseSensitive: false,
+  ).hasMatch(prompt);
+
+  Future<Map<String, dynamic>> _postAgentJson(
+    String url,
+    String token,
+    Map<String, dynamic> body,
+  ) async {
+    final request = await attachmentHttp.postUrl(Uri.parse(url));
+    request.headers.set(HttpHeaders.authorizationHeader, 'Bearer ' + token);
+    request.headers.contentType = ContentType.json;
+    request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+    request.add(utf8.encode(jsonEncode(body)));
+    final response = await request.close().timeout(const Duration(seconds: 75));
+    final raw = await response.transform(utf8.decoder).join();
+    dynamic decoded;
+    try { decoded = jsonDecode(raw); } catch (_) {
+      throw Exception('ETUZA AI server imerudisha jibu lisilosomeka.');
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300 ||
+        decoded is! Map || decoded['ok'] != true) {
+      final error = decoded is Map ? decoded['error']?.toString() : null;
+      throw Exception(error?.isNotEmpty == true ? error : 'Ombi halijakamilika.');
+    }
+    return Map<String, dynamic>.from(decoded);
+  }
+
+  Future<String> _saveChatMemory(String token, String prompt) async {
+    var content = prompt.replaceFirst(
+      RegExp(r'^\s*(kumbuka (kwamba|kuwa|hili|hii|haya)|hifadhi (hili|hii|kwenye memory)|remember (this|that)|save (this|to memory))\s*[:,-]?\s*', caseSensitive: false),
+      '',
+    ).trim();
+    if (content.isEmpty) content = prompt.trim();
+    final title = content.length > 150 ? content.substring(0, 150) : content;
+    final lower = content.toLowerCase();
+    final category = lower.contains('napenda') || lower.contains('prefer')
+        ? 'preference'
+        : lower.contains('tumeamua') || lower.contains('decision')
+            ? 'decision'
+            : lower.contains('etuza') || lower.contains('project') || lower.contains('mradi')
+                ? 'project_state'
+                : 'general';
+    final result = await _postAgentJson(memoryGateway, token, {
+      'agentAction': 'memory_save',
+      'title': title,
+      'content': content,
+      'category': category,
+      'source': 'chat',
+      'importance': 4,
+    });
+    final saved = result['memory'] is Map ? result['memory'] as Map : const {};
+    return 'Nimehifadhi kwenye ETUZA AI memory: ' +
+        (saved['title']?.toString() ?? title) +
+        '. Unaweza kuniambia “tafuta kumbukumbu ya ...” ili niitafute baadaye.';
+  }
+
+  String _localIsoWithOffset(DateTime value) {
+    final offset = value.timeZoneOffset;
+    final sign = offset.isNegative ? '-' : '+';
+    final absolute = offset.abs();
+    final hh = absolute.inHours.toString().padLeft(2, '0');
+    final mm = (absolute.inMinutes % 60).toString().padLeft(2, '0');
+    return value.toIso8601String() + sign + hh + ':' + mm;
+  }
+
+  Future<String> _planAndCreateSchedule(String token, String prompt) async {
+    final now = DateTime.now();
+    final planned = await _postAgentJson(scheduleGateway, token, {
+      'agentAction': 'schedule_plan',
+      'prompt': prompt,
+      'currentLocalTime': _localIsoWithOffset(now),
+      'timezone': now.timeZoneName,
+    });
+    final plan = planned['plan'] is Map
+        ? Map<String, dynamic>.from(planned['plan'] as Map)
+        : <String, dynamic>{};
+    final operations = (plan['proposedOperations'] as List? ?? [])
+        .whereType<String>().toList();
+    final recurring = plan['scheduleType'] == 'interval';
+    final details = StringBuffer()
+      ..writeln(plan['summary']?.toString() ?? 'Ratiba mpya')
+      ..writeln()
+      ..writeln('Kazi: ' + (plan['instruction']?.toString() ?? prompt))
+      ..writeln('Mwanzo: ' + (plan['runAt']?.toString() ?? 'Haijatajwa'))
+      ..writeln(recurring
+          ? 'Marudio: kila ' + (plan['intervalSeconds']?.toString() ?? '?') + ' sekunde'
+          : 'Aina: mara moja');
+    if (operations.isNotEmpty) {
+      details.writeln();
+      details.writeln('Vitendo vitakavyoidhinishwa kwa ratiba: ' + operations.join(', '));
+      details.writeln('Vitendo hivi vinaweza kutekelezwa kiotomatiki kila ratiba inapofika.');
+    } else {
+      details.writeln();
+      details.writeln('Ratiba hii itafanya kazi za kusoma/uchambuzi tu. Vitendo vya kubadilisha akaunti vitahitaji ruhusa tofauti.');
+    }
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Thibitisha ratiba ya ETUZA AI'),
+        content: SingleChildScrollView(child: Text(details.toString())),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Ghairi')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Hifadhi ratiba')),
+        ],
+      ),
+    );
+    if (accepted != true) return 'Ratiba haijahifadhiwa kwa sababu haikuthibitishwa.';
+    final created = await _postAgentJson(scheduleGateway, token, {
+      'agentAction': 'schedule_create',
+      'confirmed': true,
+      'approvalConfirmed': operations.isNotEmpty,
+      'title': plan['title'],
+      'instruction': plan['instruction'],
+      'scheduleType': plan['scheduleType'],
+      'runAt': plan['runAt'],
+      'intervalSeconds': plan['intervalSeconds'],
+      'timezone': plan['timezone'],
+      'actionPolicy': operations.isNotEmpty ? 'approved_scope' : 'read_only',
+      'approvedOperations': operations,
+    });
+    final task = created['task'] is Map ? created['task'] as Map : const {};
+    return 'Ratiba imehifadhiwa. ' +
+        (task['title']?.toString() ?? 'ETUZA AI task') +
+        '\\nMuda unaofuata: ' + (task['next_run_at']?.toString() ?? plan['runAt']?.toString() ?? '') +
+        '\\nRatiba ID: ' + (task['id']?.toString() ?? '');
+  }
+
+  Future<String> _manageSchedules(String token, String prompt) async {
+    final response = await _postAgentJson(scheduleGateway, token, {
+      'agentAction': 'schedule_list',
+    });
+    final tasks = (response['tasks'] as List? ?? [])
+        .whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList();
+    if (tasks.isEmpty) return 'Bado hujaweka ratiba yoyote kwenye ETUZA AI.';
+    final lower = prompt.toLowerCase();
+    final wantsPause = lower.contains('simamisha') || lower.contains('pause');
+    final wantsResume = lower.contains('endelea') || lower.contains('resume');
+    final wantsCancel = lower.contains('futa') || lower.contains('cancel');
+    if (!wantsPause && !wantsResume && !wantsCancel) {
+      final lines = tasks.take(20).map((task) =>
+        '• ' + (task['title']?.toString() ?? 'Ratiba') +
+        ' — ' + (task['status']?.toString() ?? 'unknown') +
+        ' — ' + (task['next_run_at']?.toString() ?? 'muda haujapangwa')
+      ).join('\n');
+      final runs = (response['runs'] as List? ?? []).whereType<Map>().take(5).map((run) {
+        final result = run['result'] is Map ? Map<String, dynamic>.from(run['result'] as Map) : <String, dynamic>{};
+        var detail = result['reply']?.toString() ?? '';
+        if (detail.isEmpty && result.isNotEmpty) detail = jsonEncode(result);
+        if (detail.length > 360) detail = detail.substring(0, 360) + '…';
+        return '• ' + (run['status']?.toString() ?? 'run') +
+          ' — ' + (run['created_at']?.toString() ?? '') +
+          (detail.isEmpty ? '' : '\n  ' + detail);
+      }).join('\n');
+      return 'Ratiba zako (' + tasks.length.toString() + '):\n' + lines +
+          (runs.isEmpty ? '' : '\n\nKazi za hivi karibuni:\n' + runs);
+    }
+    final candidates = tasks.where((task) =>
+      wantsPause ? task['status'] == 'active' :
+      wantsResume ? task['status'] == 'paused' :
+      task['status'] != 'cancelled'
+    ).toList();
+    final matched = candidates.where((task) {
+      final title = (task['title']?.toString() ?? '').toLowerCase();
+      return title.isNotEmpty && (lower.contains(title) || title.split(RegExp(r'\s+')).where((word) => word.length > 3).any(lower.contains));
+    }).toList();
+    final selected = matched.length == 1 ? matched.first : candidates.length == 1 ? candidates.first : null;
+    if (selected == null) {
+      final names = candidates.take(20).map((task) => task['title']?.toString() ?? 'Ratiba').join(', ');
+      return 'Sijaweza kutambua ratiba moja kwa uhakika. Taja jina lake kamili. Ratiba zilizopo: ' + names;
+    }
+    final action = wantsPause ? 'pause' : wantsResume ? 'resume' : 'cancel';
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Thibitisha mabadiliko ya ratiba'),
+        content: Text((action == 'pause' ? 'Simamisha' : action == 'resume' ? 'Endeleza' : 'Futa') +
+          ' ratiba: ' + (selected['title']?.toString() ?? '') + '?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Ghairi')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Thibitisha')),
+        ],
+      ),
+    );
+    if (accepted != true) return 'Hakuna mabadiliko yaliyofanywa kwenye ratiba.';
+    final changed = await _postAgentJson(scheduleGateway, token, {
+      'agentAction': 'schedule_' + action,
+      'id': selected['id'],
+    });
+    final task = changed['task'] is Map ? changed['task'] as Map : const {};
+    return 'Ratiba ' + (task['title']?.toString() ?? '') +
+      (action == 'pause' ? ' imesimamishwa.' : action == 'resume' ? ' imeendelezwa.' : ' imefutwa.');
+  }
+
+      String _recentConversationContext() {
     final recent = messages.length > 32
         ? messages.sublist(messages.length - 32)
         : messages;
@@ -550,7 +757,16 @@ $domSnapshot
       }
 
       final images = outgoing.where((item) => item.isImage).toList();
-      if (_isMessagingIntent(rawPrompt)) {
+      if (_isMemorySaveIntent(rawPrompt)) {
+        final saved = await _saveChatMemory(session.accessToken, rawPrompt);
+        if (mounted) setState(() => messages.add(ChatMessage(saved, false)));
+      } else if (_isScheduleManageIntent(rawPrompt)) {
+        final result = await _manageSchedules(session.accessToken, rawPrompt);
+        if (mounted) setState(() => messages.add(ChatMessage(result, false)));
+      } else if (_isScheduleIntent(rawPrompt)) {
+        final result = await _planAndCreateSchedule(session.accessToken, rawPrompt);
+        if (mounted) setState(() => messages.add(ChatMessage(result, false)));
+      } else if (_isMessagingIntent(rawPrompt)) {
         final plan = await _planMessaging(
           session.accessToken,
           rawPrompt,
