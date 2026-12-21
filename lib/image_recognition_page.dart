@@ -49,12 +49,10 @@ class _ImageRecognitionPageState extends State<ImageRecognitionPage> {
   Future<void> _pickAndRecognize() async {
     if (_recognizing) return;
     try {
-      final picked = await FilePicker.pickFiles(
+      final file = await FilePicker.pickFile(
         type: FileType.image,
-        allowMultiple: false,
       );
-      if (picked.isEmpty) return;
-      final file = picked.single;
+      if (file == null) return;
       final path = file.path;
       if (path == null || path.isEmpty) {
         throw Exception('Picha haikupatikana kama faili linalosomeka kwenye kifaa.');
