@@ -70,8 +70,8 @@ class ConnectorsPage extends StatelessWidget {
             iconColor: const Color(0xFF53D18C),
             title: 'WhatsApp Linked Device',
             subtitle:
-                'Hii ni akaunti yako ya kawaida kupitia Linked Devices/QR, si WhatsApp Bot. QR pairing ya live bado haijaunganishwa kwenye server.',
-            status: 'QR transport inahitaji persistent worker',
+                'Hii ni akaunti yako ya kawaida kupitia Linked Devices/QR, si WhatsApp Bot. QR pairing ya live ndiyo hatua inayofuata; itatumia WebSocket ya Vercel na kuhifadhi session iliyosimbwa.',
+            status: 'Vercel WebSocket • reconnect kila dakika 5',
             buttonText: 'Fungua WhatsApp Agent',
             onTap: () => Navigator.of(context).push(MaterialPageRoute(
               builder: (_) => const WhatsAppGroupAgentPage(),
@@ -111,7 +111,7 @@ class ConnectorsPage extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           const Text(
-            'Telegram account session iliyopo kwenye website ya ETUZA HUB ndiyo inatumiwa hapa pia. Ukichagua Disconnect, Telegram itaondolewa pia kwenye ETUZA HUB na Telegram channel imports zitasimama. WhatsApp QR pairing bado inahitaji service inayoendelea kufanya kazi muda wote; Vercel serverless function pekee haiwezi kushikilia linked-device socket.',
+            'Telegram account session iliyopo kwenye website ya ETUZA HUB ndiyo inatumiwa hapa pia. Ukichagua Disconnect, Telegram itaondolewa pia kwenye ETUZA HUB na Telegram channel imports zitasimama. WhatsApp QR pairing inaweza kutumia Vercel WebSocket; kwa Hobby kila connection ina maximum duration ya dakika 5, kwa hiyo client itahitaji reconnect na auth state iliyosimbwa ihifadhiwe kwa usalama.',
             style: TextStyle(
                 color: Colors.white54, fontSize: 11, height: 1.45),
           ),
