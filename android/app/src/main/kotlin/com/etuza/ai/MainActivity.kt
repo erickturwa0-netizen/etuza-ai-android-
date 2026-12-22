@@ -258,17 +258,18 @@ class MainActivity : FlutterActivity() {
         val stdoutTruncated = AtomicBoolean(false)
         val stderrTruncated = AtomicBoolean(false)
         try {
-            process = ProcessBuilder(tokens)
+            val running = ProcessBuilder(tokens)
                 .directory(root)
                 .redirectErrorStream(false)
                 .start()
-            val outThread = Thread { readBounded(process.inputStream, stdout, stdoutTruncated) }
-            val errThread = Thread { readBounded(process.errorStream, stderr, stderrTruncated) }
+            process = running
+            val outThread = Thread { readBounded(running.inputStream, stdout, stdoutTruncated) }
+            val errThread = Thread { readBounded(running.errorStream, stderr, stderrTruncated) }
             outThread.start()
             errThread.start()
-            val finished = process.waitFor(commandTimeoutSeconds, TimeUnit.SECONDS)
+            val finished = running.waitFor(commandTimeoutSeconds, TimeUnit.SECONDS)
             if (!finished) {
-                process.destroyForcibly()
+                running.destroyForcibly()
                 outThread.join(1000)
                 errThread.join(1000)
                 return mapOf(
@@ -283,7 +284,7 @@ class MainActivity : FlutterActivity() {
             }
             outThread.join(1000)
             errThread.join(1000)
-            val exitCode = process.exitValue()
+            val exitCode = running.exitValue()
             return mapOf(
                 "success" to (exitCode == 0),
                 "stdout" to stdout.toString(),
