@@ -418,6 +418,97 @@ $domSnapshot
     return result.length > 48000 ? result.substring(result.length - 48000) : result;
   }
 
+  bool _shouldUseSubagents(String prompt) {
+    return RegExp(
+      r'kwa kina|deep research|research|tafiti|linganisha|compare|chambua|uchambuzi|architecture|usanifu|debug|rekebisha code|audit|security review|pentest|ethical hacking|multi.?agent|sub.?agent|hatua nyingi|multi.?step|panga mradi|project plan|fanya mpango',
+      caseSensitive: false,
+    ).hasMatch(prompt);
+  }
+
+  Future<Map<String, dynamic>> _runSubagents(
+    String token,
+    String prompt,
+  ) async {
+    final cyber = RegExp(
+      r'hack|cyber|pentest|vulnerab|nmap|port scan|network scan|firewall audit|wireless security test|malware|security test',
+      caseSensitive: false,
+    ).hasMatch(prompt);
+    String? authorizedScope;
+    if (cyber) {
+      final scopeController = TextEditingController();
+      var confirmed = false;
+      final approval = await showDialog<Map<String, dynamic>>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (dialogContext, setDialogState) => AlertDialog(
+            title: const Text('Thibitisha scope ya usalama'),
+            content: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Text('Cybersecurity agents watafanya kazi kwenye mifumo unayomiliki au uliyopewa ruhusa ya maandishi pekee.'),
+              const SizedBox(height: 10),
+              TextField(controller: scopeController, decoration: const InputDecoration(labelText: 'Domain / IP / asset iliyoidhinishwa')),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: confirmed,
+                onChanged: (value) => setDialogState(() => confirmed = value == true),
+                title: const Text('Nina umiliki au ruhusa ya maandishi', style: TextStyle(fontSize: 12)),
+              ),
+            ]),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Ghairi')),
+              FilledButton(
+                onPressed: confirmed && scopeController.text.trim().isNotEmpty
+                    ? () => Navigator.pop(dialogContext, {'scope': scopeController.text.trim(), 'confirmed': true})
+                    : null,
+                child: const Text('Endelea'),
+              ),
+            ],
+          ),
+        ),
+      );
+      scopeController.dispose();
+      if (approval == null) throw Exception('Cybersecurity task imeghairiwa kwa sababu scope haikuthibitishwa.');
+      authorizedScope = approval['scope']?.toString();
+    }
+
+    final request = await attachmentHttp.postUrl(Uri.parse(aiGateway));
+    request.headers.set(HttpHeaders.authorizationHeader, 'Bearer ' + token);
+    request.headers.contentType = ContentType.json;
+    request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+    request.add(utf8.encode(jsonEncode({
+      'agentAction': 'orchestrate',
+      'prompt': prompt,
+      'model': _resolveModelForTask(prompt),
+      if (cyber) 'authorizedScope': authorizedScope,
+      if (cyber) 'authorizationConfirmed': true,
+    })));
+    final response = await request.close().timeout(const Duration(seconds: 190));
+    final raw = await response.transform(utf8.decoder).join();
+    dynamic decoded;
+    try { decoded = jsonDecode(raw); } catch (_) { throw Exception('Subagent runtime imerudisha jibu lisilosomeka.'); }
+    if (response.statusCode < 200 || response.statusCode >= 300 || decoded is! Map) {
+      throw Exception(decoded is Map ? (decoded['error']?.toString() ?? 'Subagent runtime error') : 'Subagent server response si sahihi.');
+    }
+    return Map<String, dynamic>.from(decoded);
+  }
+
+  String _subagentSummary(Map<String, dynamic> result) {
+    final reply = result['reply']?.toString().trim() ?? '';
+    final selected = (result['selected_agents'] as List? ?? []).map((item) => item.toString()).toList();
+    final outputs = (result['agent_results'] as List? ?? []).whereType<Map>().toList();
+    final buffer = StringBuffer();
+    if (reply.isNotEmpty) buffer.writeln(reply);
+    if (selected.isNotEmpty) buffer.writeln('\nAgents: ' + selected.join(', '));
+    if (outputs.isNotEmpty) {
+      buffer.writeln('\nMatokeo ya agents:');
+      for (final item in outputs.take(8)) {
+        final name = item['name']?.toString() ?? item['id']?.toString() ?? 'Agent';
+        final answer = item['answer']?.toString() ?? item['error']?.toString() ?? '';
+        buffer.writeln('- ' + name + ': ' + (answer.length > 900 ? answer.substring(0, 900) + '…' : answer));
+      }
+    }
+    return buffer.toString().trim().isEmpty ? 'Subagents zimekamilisha kazi.' : buffer.toString().trim();
+  }
+
   Future<Map<String, dynamic>> _planMessaging(
     String token,
     String prompt,
@@ -701,6 +792,11 @@ $domSnapshot
           if (mounted) setState(() => messages.add(ChatMessage(
             'Browser Agent imefunguliwa kwa ombi lako. Inaweza kusoma ukurasa, kukagua DOM, kutafuta links na kufanya hatua salama zinazoonekana. Vitendo vya kutuma/kuchapisha/kulipa au kubadilisha data vinahitaji idhini tofauti.', false)));
         }
+      } else if (_shouldUseSubagents(rawPrompt)) {
+        if (mounted) setState(() => agentStage = 'Main Supervisor anachagua Subagents...');
+        final result = await _runSubagents(session.accessToken, prompt);
+        if (result['success'] == false) throw Exception(result['error'] ?? 'Subagents hazijakamilisha kazi.');
+        if (mounted) setState(() => messages.add(ChatMessage(_subagentSummary(result), false)));
       } else {
         if (mounted) setState(() => agentStage = 'AI inafikiri na kuandaa jibu...');
         final result = await _sendWithModelFallback(session.accessToken, prompt, images);
