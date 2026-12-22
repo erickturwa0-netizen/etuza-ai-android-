@@ -231,7 +231,7 @@ class _BrowserPageState extends State<BrowserPage> {
     if (askingAi || loading) return;
     setState(() { askingAi = true; aiReply = null; });
     try {
-      const script = r\"\"\"
+      const script = r"""
         (() => {
           const clean = value => (value || '').replace(/\s+/g, ' ').trim();
           const links = [...document.querySelectorAll('a[href]')].slice(0, 100).map(a => ({text: clean(a.innerText || a.getAttribute('aria-label')), url: a.href})).filter(a => a.text || a.url);
@@ -240,7 +240,7 @@ class _BrowserPageState extends State<BrowserPage> {
           const meta = [...document.querySelectorAll('meta[name],meta[property]')].slice(0, 50).map(m => ({name: m.getAttribute('name') || m.getAttribute('property'), content: m.content || ''}));
           return JSON.stringify({url: location.href, title: document.title, headings, meta, links, tables, text: clean(document.body?.innerText).slice(0, 20000)});
         })()
-      \"\"\";
+      """;
       final raw = await controller.runJavaScriptReturningResult(script);
       var data = raw.toString();
       try { final decoded = jsonDecode(data); if (decoded is String) data = decoded; } catch (_) {}
