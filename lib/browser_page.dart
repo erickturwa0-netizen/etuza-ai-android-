@@ -231,12 +231,12 @@ class _BrowserPageState extends State<BrowserPage> {
           final kind=a['type'];
           final detail=kind=='type'?'andika kwenye field #'+id:kind=='select'?'chagua kwenye field #'+id:kind=='scroll'?'scroll':kind=='extract'?'soma element #'+id:kind=='submit'?'wasilisha form #'+id:'click element #'+id;
           return (e.key+1).toString()+'. '+detail;
-        }).join('\\n');
+        }).join('\n');
         final approved=await showDialog<bool>(
           context:context,
           builder:(context)=>AlertDialog(
             title:const Text('Thibitisha hatua za Browser'),
-            content:Text('Kazi: '+task+'\\n\\n'+descriptions+'\\n\\nKusoma, kutafuta, kuandika kwenye sehemu za kawaida, kuscroll na kufungua link salama hufanyika moja kwa moja. Vitendo vya kutuma au kubadilisha taarifa vinahitaji idhini yako. Password/OTP fields na malipo haviguswi.'),
+            content:Text('Kazi: '+task+'\n\n'+descriptions+'\n\nKusoma, kutafuta, kuandika kwenye sehemu za kawaida, kuscroll na kufungua link salama hufanyika moja kwa moja. Vitendo vya kutuma au kubadilisha taarifa vinahitaji idhini yako. Password/OTP fields na malipo haviguswi.'),
             actions:[
               TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Ghairi')),
               FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Idhinisha')),
