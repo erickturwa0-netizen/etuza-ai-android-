@@ -115,7 +115,7 @@ class EtuzaUpdateService {
         releaseUrl: (data['html_url'] ?? _releasePage).toString(),
         releaseNotes: (data['body'] ?? 'Maboresho ya ETUZA AI.').toString(),
         apkUrl: apk,
-        deltaUrl: assetUrl('app-release-delta.etp'),
+        deltaUrl: assetUrl("app-release-delta-from-${currentBuildNumber != null ? 'v1.0.$currentBuildNumber' : 'v$currentVersion'}.etp"),
       );
     } finally {
       client.close(force: true);
@@ -129,32 +129,43 @@ class EtuzaUpdateService {
     final temp = await getTemporaryDirectory();
     final patchFile = File('${temp.path}/etuza-update.etp');
     final apkFile = File('${temp.path}/etuza-update.apk');
-    var installedFromPatch = false;
+    if (update.deltaUrl == null) {
+      throw StateError(
+        'Hakuna Delta Patch iliyotengenezwa kwa build ${update.currentBuildNumber ?? update.currentVersion}. '
+        'APK kamili haijapakuliwa. Chagua kitufe cha APK kamili ikiwa unataka kuendelea.',
+      );
+    }
 
-    // Remove leftovers from an interrupted attempt so an older partial file
-    // can never be mistaken for the current download.
+    // Never silently download the full APK after a delta failure. The patch
+    // must match the exact installed APK hash; otherwise explain the reason.
     if (await patchFile.exists()) await patchFile.delete();
     if (await apkFile.exists()) await apkFile.delete();
 
-    if (update.deltaUrl != null) {
-      try {
-        onProgress('Inapakua Delta Patch', 0);
-        await _download(update.deltaUrl!, patchFile, (p) => onProgress('Inapakua Delta Patch', p));
-        onProgress('Inafanyia kazi Delta Patch', 0);
-        await _applyPatch(patchFile, apkFile, (p) => onProgress('Inafanyia kazi Delta Patch', p));
-        installedFromPatch = true;
-      } catch (error) {
-        if (await apkFile.exists()) await apkFile.delete();
-        onProgress('Delta haioani na toleo hili. Inapakua APK kamili', 0);
-      } finally {
-        if (await patchFile.exists()) await patchFile.delete();
-      }
+    try {
+      onProgress('Inapakua Delta Patch', 0);
+      await _download(update.deltaUrl!, patchFile, (p) => onProgress('Inapakua Delta Patch', p));
+      onProgress('Inathibitisha na kutumia Delta Patch', 0);
+      await _applyPatch(patchFile, apkFile, (p) => onProgress('Inathibitisha na kutumia Delta Patch', p));
+    } catch (error) {
+      if (await apkFile.exists()) await apkFile.delete();
+      rethrow;
+    } finally {
+      if (await patchFile.exists()) await patchFile.delete();
     }
 
-    if (!installedFromPatch) {
-      await _download(update.apkUrl, apkFile, (p) => onProgress('Inapakua APK kamili', p));
-    }
+    onProgress('Inafungua kisakinishi cha Android', 100);
+    return (await _channel.invokeMethod<bool>('installApk', {'path': apkFile.path})) ?? false;
+  }
 
+  // Full APK is a deliberate user-selected fallback, never an automatic one.
+  static Future<bool> installFullApk(
+    EtuzaUpdateInfo update, {
+    required void Function(String stage, int percent) onProgress,
+  }) async {
+    final temp = await getTemporaryDirectory();
+    final apkFile = File('${temp.path}/etuza-update-full.apk');
+    if (await apkFile.exists()) await apkFile.delete();
+    await _download(update.apkUrl, apkFile, (p) => onProgress('Inapakua APK kamili (chaguo lako)', p));
     onProgress('Inafungua kisakinishi cha Android', 100);
     return (await _channel.invokeMethod<bool>('installApk', {'path': apkFile.path})) ?? false;
   }

@@ -73,26 +73,26 @@ class _RequiredUpdateDialogState extends State<_RequiredUpdateDialog>
     }
   }
 
-  Future<void> startUpdate() async {
+  Future<void> startUpdate({bool fullApk = false}) async {
     if (installing) return;
     setState(() {
       installing = true;
       percent = 0;
       error = null;
-      stage = 'Inaandaa update...';
+      stage = fullApk ? 'Inaandaa APK kamili...' : 'Inaandaa Delta Patch...';
     });
     try {
-      final launched = await EtuzaUpdateService.installLatest(
-        widget.update,
-        onProgress: (nextStage, value) {
-          if (mounted) {
-            setState(() {
-              stage = nextStage;
-              percent = value;
-            });
-          }
-        },
-      );
+      final progress = (String nextStage, int value) {
+        if (mounted) {
+          setState(() {
+            stage = nextStage;
+            percent = value;
+          });
+        }
+      };
+      final launched = fullApk
+          ? await EtuzaUpdateService.installFullApk(widget.update, onProgress: progress)
+          : await EtuzaUpdateService.installLatest(widget.update, onProgress: progress);
       if (!launched && mounted) {
         setState(() {
           installing = false;
@@ -155,9 +155,13 @@ class _RequiredUpdateDialogState extends State<_RequiredUpdateDialog>
             onPressed: installing ? null : () => launchUrl(Uri.parse(update.releaseUrl), mode: LaunchMode.externalApplication),
             child: const Text('Release Notes'),
           ),
+          TextButton(
+            onPressed: installing ? null : () => startUpdate(fullApk: true),
+            child: const Text('PAKUA APK KAMILI'),
+          ),
           FilledButton(
-            onPressed: installing ? null : startUpdate,
-            child: Text(installing ? 'INAENDELEA…' : 'UPDATE NOW'),
+            onPressed: installing || widget.update.deltaUrl == null ? null : startUpdate,
+            child: Text(installing ? 'INAENDELEA…' : 'UPDATE KWA DELTA PATCH'),
           ),
         ],
       ),
