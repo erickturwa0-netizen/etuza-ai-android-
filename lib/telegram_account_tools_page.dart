@@ -47,9 +47,13 @@ class _TelegramAccountToolsPageState extends State<TelegramAccountToolsPage> {
     String action, {
     Map<String, dynamic> values = const {},
   }) async {
-    final session = Supabase.instance.client.auth.currentSession;
+    final auth = Supabase.instance.client.auth;
+    var session = auth.currentSession;
     if (session == null) {
-      throw Exception('Ingia kwa akaunti ya admin ya ETUZA kwanza.');
+      session = (await auth.signInAnonymously()).session;
+    }
+    if (session == null) {
+      throw Exception('Guest session haipatikani. Fungua upya ETUZA AI kisha ujaribu tena.');
     }
     final client = HttpClient();
     try {

@@ -6,7 +6,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import 'agent_tools_page.dart';
 import 'telegram_account_tools_page.dart';
 import 'whatsapp_group_agent_page.dart';
 
@@ -78,40 +77,8 @@ class ConnectorsPage extends StatelessWidget {
             )),
           ),
           const SizedBox(height: 20),
-          const Text('Tool calling & web search',
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 8),
-          _ConnectorCard(
-            icon: Icons.travel_explore_rounded,
-            iconColor: const Color(0xFF73B7FF),
-            title: 'Website Search & Research',
-            subtitle:
-                'Tafuta tovuti, habari mpya, scrape webpage na fanya research. ETUZA AI hutafuta tool inayofaa kwenye katalogi ya Composio.',
-            status: 'SERPER • FIRECRAWL • EXA + 2,000+ integrations',
-            buttonText: 'Fungua Web Search',
-            onTap: () => Navigator.of(context).push(MaterialPageRoute(
-              builder: (_) => const AgentToolsPage(
-                initialQuery:
-                    'Search the public web for the latest information and return relevant results with titles, URLs, snippets and dates. Discover a suitable available search provider such as Exa, Tavily, Firecrawl or SerpAPI. Also find news search and webpage scraping tools.',
-              ),
-            )),
-          ),
-          const SizedBox(height: 10),
-          _ConnectorCard(
-            icon: Icons.build_circle_outlined,
-            iconColor: const Color(0xFFB7A7FF),
-            title: 'Universal API Tools',
-            subtitle:
-                'Tafuta tool kwa kazi unayotaka. Schemas na actions hupakiwa pale zinapohitajika, badala ya kupakia maelfu ya definitions kwenye simu.',
-            status: 'Dynamic tool discovery • Composio',
-            buttonText: 'Fungua ETUZA Tools',
-            onTap: () => Navigator.of(context).push(MaterialPageRoute(
-              builder: (_) => const AgentToolsPage(),
-            )),
-          ),
-          const SizedBox(height: 12),
           const Text(
-            'Telegram account session iliyopo kwenye website ya ETUZA HUB ndiyo inatumiwa hapa pia. Ukichagua Disconnect, Telegram itaondolewa pia kwenye ETUZA HUB na Telegram channel imports zitasimama. WhatsApp QR pairing inaweza kutumia Vercel WebSocket; kwa Hobby kila connection ina maximum duration ya dakika 5, kwa hiyo client itahitaji reconnect na auth state iliyosimbwa ihifadhiwe kwa usalama.',
+            'Telegram na WhatsApp sessions zinahifadhiwa tofauti kwa kila guest user. Disconnect hapa haiathiri akaunti za ETUZA HUB au za watumiaji wengine.',
             style: TextStyle(
                 color: Colors.white54, fontSize: 11, height: 1.45),
           ),
@@ -130,21 +97,14 @@ class _TelegramAccountConnector extends StatefulWidget {
 }
 
 class _TelegramAccountConnectorState extends State<_TelegramAccountConnector> {
-  final emailController = TextEditingController();
-  final adminPasswordController = TextEditingController();
   final phoneController = TextEditingController();
   final codeController = TextEditingController();
   final twoStepController = TextEditingController();
 
   bool loading = false;
-  bool adminRequired = false;
   String? error;
   String? notice;
   Map<String, dynamic> account = const {};
-
-  bool get isAdmin =>
-      Supabase.instance.client.auth.currentUser?.appMetadata['role'] ==
-      'admin';
 
   String get status => account['status']?.toString() ?? 'not_configured';
 
@@ -159,14 +119,11 @@ class _TelegramAccountConnectorState extends State<_TelegramAccountConnector> {
   @override
   void initState() {
     super.initState();
-    adminRequired = !isAdmin;
-    if (!adminRequired) _loadStatus();
+    _loadStatus();
   }
 
   @override
   void dispose() {
-    emailController.dispose();
-    adminPasswordController.dispose();
     phoneController.dispose();
     codeController.dispose();
     twoStepController.dispose();
@@ -177,9 +134,13 @@ class _TelegramAccountConnectorState extends State<_TelegramAccountConnector> {
     required String method,
     Map<String, dynamic> body = const {},
   }) async {
-    final session = Supabase.instance.client.auth.currentSession;
+    final auth = Supabase.instance.client.auth;
+    var session = auth.currentSession;
     if (session == null) {
-      throw Exception('Ingia kwanza kwenye akaunti ya admin ya ETUZA.');
+      session = (await auth.signInAnonymously()).session;
+    }
+    if (session == null) {
+      throw Exception('Guest session haipatikani. Fungua upya ETUZA AI kisha ujaribu tena.');
     }
     final client = HttpClient();
     try {
@@ -218,46 +179,7 @@ class _TelegramAccountConnectorState extends State<_TelegramAccountConnector> {
     }
   }
 
-  Future<void> _signInAdmin() async {
-    if (loading) return;
-    setState(() {
-      loading = true;
-      error = null;
-      notice = null;
-    });
-    try {
-      final response =
-          await Supabase.instance.client.auth.signInWithPassword(
-        email: emailController.text.trim(),
-        password: adminPasswordController.text,
-      );
-      if (response.user?.appMetadata['role'] != 'admin') {
-        await Supabase.instance.client.auth.signOut();
-        await Supabase.instance.client.auth.signInAnonymously();
-        throw Exception(
-            'Akaunti hii si admin wa ETUZA. Tumia akaunti yenye admin role.');
-      }
-      adminPasswordController.clear();
-      if (!mounted) return;
-      setState(() {
-        adminRequired = false;
-        notice = 'Admin login imekubaliwa.';
-      });
-      await _loadStatus();
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        loading = false;
-        error = e.toString().replaceFirst('Exception: ', '');
-      });
-    }
-  }
-
   Future<void> _loadStatus() async {
-    if (!isAdmin) {
-      if (mounted) setState(() => adminRequired = true);
-      return;
-    }
     setState(() {
       loading = true;
       error = null;
@@ -268,7 +190,6 @@ class _TelegramAccountConnectorState extends State<_TelegramAccountConnector> {
       setState(() {
         account = result;
         loading = false;
-        adminRequired = false;
       });
     } catch (e) {
       if (!mounted) return;
@@ -381,7 +302,7 @@ class _TelegramAccountConnectorState extends State<_TelegramAccountConnector> {
       builder: (context) => AlertDialog(
         title: const Text('Disconnect Telegram?'),
         content: const Text(
-          'Telegram session hii inashirikiwa na ETUZA HUB. Ukiendelea, uta-logout pia Telegram kwenye ETUZA HUB na channel imports zitasimama. Una uhakika?',
+          'Telegram session hii ni ya guest account yako ya ETUZA AI pekee. Una uhakika unataka kuikata?',
         ),
         actions: [
           TextButton(
@@ -500,27 +421,7 @@ class _TelegramAccountConnectorState extends State<_TelegramAccountConnector> {
               style: const TextStyle(
                   color: Colors.white70, fontSize: 12, height: 1.4),
             ),
-            if (adminRequired) ...[
-              const SizedBox(height: 12),
-              const Text(
-                'Admin login inahitajika ili kutumia Telegram session iliyo hifadhiwa kwenye ETUZA HUB.',
-                style: TextStyle(color: Colors.orangeAccent, fontSize: 12),
-              ),
-              const SizedBox(height: 10),
-              _field(
-                controller: emailController,
-                label: 'Admin email',
-                keyboardType: TextInputType.emailAddress,
-              ),
-              const SizedBox(height: 8),
-              _field(
-                controller: adminPasswordController,
-                label: 'Admin password',
-                password: true,
-              ),
-              const SizedBox(height: 8),
-              _button('Ingia kama admin', _signInAdmin),
-            ] else if (connected) ...[
+            if (connected) ...[
               const SizedBox(height: 12),
               _button(
                 'Fungua Telegram Tools',

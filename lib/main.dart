@@ -429,7 +429,7 @@ $domSnapshot
 
   bool _shouldUseNativeResearchTools(String prompt) {
     return RegExp(
-      r'web\s*search|search\s+(the\s+)?web|search\s+online|deep\s+research|research|tafiti|linganisha|compare|security\s+review|ethical\s+hacking|pentest|vulnerab|tafuta.{0,24}(mtandaoni|mtandao|web|github)|github|repository|repo\b|api\b|https?://|\burl\b|crawl|scrape|website|tovuti|browser|latest|current|nmap|port\s*scan|scan.{0,24}ports|ports.{0,24}scan|tcp\s+scan',
+      r'web\s*search|search\s+(the\s+)?web|search\s+online|deep\s+research|research|tafiti|linganisha|compare|security\s+review|ethical\s+hacking|pentest|vulnerab|tafuta.{0,24}(mtandaoni|mtandao|web|github)|github|repository|repo\b|api\b|https?://|\burl\b|crawl|scrape|website|tovuti|browser|playwright|firecrawl|crawlee|latest|current|nmap|port\s*scan|scan.{0,24}ports|ports.{0,24}scan|tcp\s+scan',
       caseSensitive: false,
     ).hasMatch(prompt);
   }
@@ -1097,7 +1097,7 @@ $domSnapshot
             final browserCalls = toolCalls.where((item) => item['tool'] == 'run_browser_task').length;
             final pythonCalls = toolCalls.where((item) => item['tool'] == 'run_python').length;
             final researchCalls = toolCalls.where((item) => const {
-              'web_search', 'github_search', 'fetch_webpage', 'api_get', 'dns_lookup', 'port_scan',
+              'web_search', 'github_search', 'fetch_webpage', 'firecrawl_scrape', 'crawl_website', 'playwright_scrape', 'api_get', 'dns_lookup', 'port_scan',
             }.contains(item['tool'])).length;
             final toolSummary = toolCalls.isEmpty
                 ? ''
