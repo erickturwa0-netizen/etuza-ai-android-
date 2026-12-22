@@ -190,7 +190,6 @@ class _TelegramAccountConnectorState extends State<_TelegramAccountConnector> {
       setState(() {
         account = result;
         loading = false;
-        adminRequired = false;
       });
     } catch (e) {
       if (!mounted) return;
