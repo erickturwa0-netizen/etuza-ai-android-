@@ -180,7 +180,7 @@ class _EtuzaProfilePageState extends State<EtuzaProfilePage> {
       OutlinedButton.icon(
         onPressed: checking ? null : checkUpdate,
         icon: checking ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.system_update_alt),
-        label: const Text('CHECK FOR UPDATE'),
+        label: const Text('UPDATE'),
         style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
       ),
       const SizedBox(height: 14),
