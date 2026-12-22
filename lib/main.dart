@@ -20,7 +20,6 @@ import 'browser_page.dart';
 import 'update_service.dart';
 import 'connectors_page.dart';
 import 'agent_studio_page.dart';
-import 'command_runner_page.dart';
 
 const supabaseUrl = 'https://vfdiuratrukfsubwldaq.supabase.co';
 const supabaseKey = 'sb_publishable_t_cOZ0Z0Z9QlIRQF-2YaLA_xJvLHxc8';
@@ -489,6 +488,42 @@ $domSnapshot
     return Map<String, dynamic>.from(decoded);
   }
 
+  Future<Map<String, dynamic>> _runAutonomousAgent(
+    String token,
+    String prompt,
+  ) async {
+    final request = await attachmentHttp.postUrl(Uri.parse(aiGateway));
+    request.headers.set(HttpHeaders.authorizationHeader, 'Bearer ' + token);
+    request.headers.contentType = ContentType.json;
+    request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+    request.add(utf8.encode(jsonEncode({
+      'agentAction': 'auto_agent',
+      'prompt': prompt,
+      'model': _resolveModelForTask(prompt),
+    })));
+    final response = await request.close().timeout(const Duration(seconds: 270));
+    final raw = await response.transform(utf8.decoder).join();
+    dynamic decoded;
+    try {
+      decoded = jsonDecode(raw);
+    } catch (_) {
+      throw Exception('Autonomous backend imerudisha jibu lisilosomeka.');
+    }
+    if (decoded is! Map) {
+      throw Exception('Autonomous backend response si sahihi.');
+    }
+    final result = Map<String, dynamic>.from(decoded);
+    if (response.statusCode == 403 && result['code'] == 'ADMIN_REQUIRED') {
+      return result;
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300 ||
+        result['success'] != true) {
+      throw Exception(result['error']?.toString() ??
+          'Autonomous backend haikukamilisha ombi.');
+    }
+    return result;
+  }
+
   String _subagentSummary(Map<String, dynamic> result) {
     final reply = result['reply']?.toString().trim() ?? '';
     final selected = (result['selected_agents'] as List? ?? []).map((item) => item.toString()).toList();
@@ -686,331 +721,6 @@ $domSnapshot
     }
   }
 
-  String _extractCommandText(String prompt) {
-    final match = RegExp(r'^(?:run|execute|command|terminal)\\s*[:>-]?\\s*(.+)
-    final rawPrompt = input.text.trim();
-    if ((rawPrompt.isEmpty && attachments.isEmpty) || busy) return;
-    final outgoing = List<_ChatAttachment>.from(attachments);
-    final contextText = _recentConversationContext();
-    input.clear();
-    final fileNames = outgoing.isEmpty
-        ? ''
-        : '\n\n📎 Attachments: ' + outgoing.map((item) => item.file.name).join(', ');
-    setState(() {
-      busy = true;
-      loadError = null;
-      attachments.clear();
-      messages.add(ChatMessage(
-        (rawPrompt.isEmpty ? 'Tafadhali chunguza attachment nilizoweka.' : rawPrompt) + fileNames,
-        true,
-      ));
-    });
-    try {
-      var session = Supabase.instance.client.auth.currentSession;
-      if (session == null) session = (await Supabase.instance.client.auth.signInAnonymously()).session;
-      if (session == null) throw Exception('Imeshindikana kuanzisha session.');
-
-      if (mounted) setState(() => agentStage = 'Ninachambua ombi lako...');
-      final textFiles = outgoing.where((item) => !item.isImage && item.extractedText.trim().isNotEmpty);
-      final attachmentContext = textFiles.map((item) =>
-        '[FILE: ' + item.file.name + ']\n' + item.extractedText
-      ).join('\n\n');
-      var prompt = rawPrompt.isEmpty ? 'Chambua attachments nilizoweka na nieleze yaliyomo.' : rawPrompt;
-      if (contextText.isNotEmpty) {
-        prompt = '[Muktadha wa mazungumzo ya awali]\n' + contextText +
-            '\n\n[Ombi jipya]\n' + prompt;
-      }
-      if (attachmentContext.isNotEmpty) {
-        prompt += '\n\n[Maudhui yaliyosomwa kutoka kwenye mafaili]\n' + attachmentContext;
-      }
-      if (prompt.length > 18000) {
-        prompt = prompt.substring(prompt.length - 18000) +
-            '\n[Muktadha umepunguzwa ili kutoshea kikomo cha gateway.]';
-      }
-
-      final images = outgoing.where((item) => item.isImage).toList();
-      if (RegExp(r'(^|\s)(run|execute|command|terminal|shell)\b|endesha command|run command|tumia terminal|command runner', caseSensitive: false).hasMatch(rawPrompt)) {
-        if (mounted) setState(() => agentStage = 'Ninafungua Command Runner kwa ombi lako...');
-        if (mounted) {
-          await Navigator.of(context).push(MaterialPageRoute(builder: (_) => Scaffold(
-            appBar: AppBar(title: const Text('ETUZA Command Runner')),
-            body: CommandRunnerPage(endpoint: aiGateway, initialCommand: _extractCommandText(rawPrompt)),
-          )));
-          if (mounted) setState(() => messages.add(ChatMessage(
-            'Command Runner imefunguliwa. Kagua command na uthibitishe kabla ya kuiendesha; command zenye mabadiliko au mtandao zinaweza kuhitaji idhini zaidi.',
-            false,
-          )));
-        }
-      } else if (_isMessagingIntent(rawPrompt)) {
-        if (mounted) setState(() => agentStage = 'Natafuta kitendo cha WhatsApp/Telegram...');
-        final plan = await _planMessaging(
-          session.accessToken,
-          rawPrompt,
-          contextText,
-        );
-        final actions = (plan['actions'] as List? ?? [])
-            .whereType<Map>()
-            .map((item) => Map<String, dynamic>.from(item))
-            .toList();
-        final planReply = plan['reply']?.toString() ?? '';
-        if (actions.isEmpty && RegExp(r'connect|unganish|haijaunganish|not connected|not linked', caseSensitive: false).hasMatch(planReply)) {
-          actions.add({
-            'platform': 'connectors',
-            'operation': 'open_connectors',
-            'summary': 'Unganisha WhatsApp au Telegram',
-            'requiresConfirmation': false,
-            'state': 'pending',
-          });
-        }
-        final imageOperations = {'update_profile_picture', 'set_chat_photo'};
-        final needsImage = actions.any((item) => imageOperations.contains(item['operation']));
-        if (needsImage) {
-          if (images.isEmpty) {
-            for (final item in actions.where((a) => imageOperations.contains(a['operation']))) {
-              item['state'] = 'needs_image';
-              item['result'] = 'Ambatisha picha ya JPG, PNG au WEBP kwanza.';
-            }
-          } else {
-            final image = images.first;
-            for (final item in actions.where((a) => imageOperations.contains(a['operation']))) {
-              final args = item['arguments'] is Map
-                  ? Map<String, dynamic>.from(item['arguments'] as Map)
-                  : <String, dynamic>{};
-              args['imageBase64'] = base64Encode(image.bytes);
-              args['mimeType'] = image.mimeType;
-              item['arguments'] = args;
-            }
-          }
-        }
-        if (mounted) {
-          setState(() {
-            messages.add(ChatMessage(
-              plan['reply']?.toString() ?? 'Nimeandaa kitendo cha akaunti.',
-              false,
-              actions: actions,
-            ));
-          });
-        }
-      } else if (_isBrowserIntent(rawPrompt)) {
-        if (mounted) setState(() => agentStage = 'Ninafungua Browser Agent na kuandaa kazi...');
-        if (mounted) {
-          await Navigator.of(context).push(MaterialPageRoute(builder: (_) => BrowserPage(
-            onAskAi: _askBrowserAi,
-            onPlanBrowserActions: _planBrowserActions,
-            initialTask: rawPrompt,
-            initialUrl: _browserUrlFromPrompt(rawPrompt),
-          )));
-          if (mounted) setState(() => messages.add(ChatMessage(
-            'Browser Agent imefunguliwa kwa ombi lako. Inaweza kusoma ukurasa, kukagua DOM, kutafuta links na kufanya hatua salama zinazoonekana. Vitendo vya kutuma/kuchapisha/kulipa au kubadilisha data vinahitaji idhini tofauti.',
-            false,
-          )));
-        }
-      } else if (_shouldUseSubagents(rawPrompt)) {
-        if (mounted) setState(() => agentStage = 'Main Supervisor anachagua Subagents...');
-        final result = await _runSubagents(session.accessToken, prompt);
-        if (result['success'] == false) throw Exception(result['error'] ?? 'Subagents hazijakamilisha kazi.');
-        if (mounted) setState(() => messages.add(ChatMessage(_subagentSummary(result), false)));
-      } else {
-        if (mounted) setState(() => agentStage = 'AI inafikiri na kuandaa jibu...');
-        final result = await _sendWithModelFallback(
-          session.accessToken,
-          prompt,
-          images,
-        );
-        if (result['success'] != true) throw Exception(result['error'] ?? result['code'] ?? 'AI haijajibu.');
-        if (mounted) setState(() => messages.add(ChatMessage(result['reply']?.toString() ?? '', false)));
-      }
-    } catch (e) {
-      if (mounted) setState(() => messages.add(ChatMessage('Samahani, hitilafu imetokea: $e', false)));
-    } finally {
-      if (mounted) {
-        setState(() { busy = false; agentStage = 'Tayari'; });
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (scroll.hasClients) scroll.animateTo(scroll.position.maxScrollExtent, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
-        });
-      }
-    }
-  }
-
-  @override
-  void dispose() {
-    input.dispose();
-    scroll.dispose();
-    attachmentHttp.close(force: true);
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Row(children: [Icon(Icons.auto_awesome, color: Color(0xFF9A91FF)), SizedBox(width: 10), Text('ETUZA AI', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1.2))]),
-      actions: [IconButton(tooltip: 'Browser', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => BrowserPage(onAskAi: _askBrowserAi, onPlanBrowserActions: _planBrowserActions))), icon: const Icon(Icons.language)), IconButton(tooltip: 'Command Runner', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => Scaffold(appBar: AppBar(title: const Text('ETUZA Command Runner')), body: const CommandRunnerPage(endpoint: aiGateway)))), icon: const Icon(Icons.terminal)), IconButton(tooltip: 'Connectors', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ConnectorsPage())), icon: const Icon(Icons.hub_outlined)), IconButton(tooltip: 'Agent Studio', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AgentStudioPage())), icon: const Icon(Icons.psychology_outlined)), IconButton(tooltip: 'Profile', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const EtuzaProfilePage())), icon: const Icon(Icons.account_circle_outlined)), IconButton(tooltip: 'Mazungumzo mapya', onPressed: () => setState(messages.clear), icon: const Icon(Icons.add_comment_outlined))],
-    ),
-    body: Column(children: [
-      Container(margin: const EdgeInsets.fromLTRB(14, 4, 14, 12), padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8), decoration: BoxDecoration(color: const Color(0xFF151B2B), borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFF282F45))), child: Row(children: [const Icon(Icons.tune, size: 18, color: Colors.white60), const SizedBox(width: 10), const Text('Modeli', style: TextStyle(color: Colors.white70)), const Spacer(), DropdownButtonHideUnderline(child: DropdownButton<String>(value: selectedModel == 'auto' || models.contains(selectedModel) ? selectedModel : 'auto', dropdownColor: const Color(0xFF151B2B), items: <String>['auto', ...models].map((m) => DropdownMenuItem(value: m, child: SizedBox(width: 205, child: Text(m == 'auto' ? 'Auto (recommended)' : m, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12))))).toList(), onChanged: busy ? null : (v) { if (v != null) setState(() => selectedModel = v); }))])),
-      if (loadError != null) Padding(padding: const EdgeInsets.all(10), child: Text(loadError!, style: const TextStyle(color: Colors.orangeAccent))),
-      Expanded(child: messages.isEmpty
-        ? Center(child: Padding(padding: const EdgeInsets.all(28), child: Column(mainAxisSize: MainAxisSize.min, children: [Container(width: 76, height: 76, decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFF7068FF), Color(0xFF19B6C9)]), borderRadius: BorderRadius.circular(24)), child: const Icon(Icons.auto_awesome, size: 38, color: Colors.white)), const SizedBox(height: 22), const Text('Karibu ETUZA AI', style: TextStyle(fontSize: 25, fontWeight: FontWeight.bold)), const SizedBox(height: 8), const Text('Uliza swali lolote. Nipo tayari kukusaidia.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white60))])))
-        : ListView.builder(controller: scroll, padding: const EdgeInsets.fromLTRB(14, 4, 14, 16), itemCount: messages.length + (busy ? 1 : 0), itemBuilder: (context, i) {
-            if (i == messages.length) return Padding(padding: const EdgeInsets.all(12), child: Align(alignment: Alignment.centerLeft, child: Container(padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10), decoration: BoxDecoration(color: const Color(0xFF171F30), borderRadius: BorderRadius.circular(14)), child: Row(mainAxisSize: MainAxisSize.min, children: [const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)), const SizedBox(width: 9), Text(agentStage, style: const TextStyle(fontSize: 12, color: Colors.white70))]))));
-            final m = messages[i];
-            return Align(
-              alignment: m.fromUser ? Alignment.centerRight : Alignment.centerLeft,
-              child: Container(
-                constraints: const BoxConstraints(maxWidth: 340),
-                margin: const EdgeInsets.symmetric(vertical: 6),
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: m.fromUser ? const Color(0xFF5148C9) : const Color(0xFF171F30),
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    GestureDetector(
-                      onLongPress: () => Clipboard.setData(ClipboardData(text: m.text)),
-                      child: SelectableText(m.text, style: const TextStyle(fontSize: 15, height: 1.45)),
-                    ),
-                    if (m.actions.isNotEmpty) ...[
-                      const SizedBox(height: 10),
-                      ...m.actions.asMap().entries.map((entry) {
-                        final action = entry.value;
-                        final actionIndex = m.actions.indexOf(action);
-                        final state = action['state']?.toString() ?? 'pending';
-                        final write = action['requiresConfirmation'] == true;
-                        final busyAction = state == 'running';
-                        final done = state == 'succeeded';
-                        final failed = state == 'failed' || state == 'needs_image';
-                        return Container(
-                          width: double.infinity,
-                          margin: const EdgeInsets.only(top: 7),
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF101726),
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: const Color(0xFF343E58)),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                (action['platform']?.toString().toUpperCase() ?? 'ACCOUNT') +
-                                    ' • ' + (action['summary']?.toString().isNotEmpty == true
-                                        ? action['summary'].toString()
-                                        : action['operation']?.toString() ?? 'Action'),
-                                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12),
-                              ),
-                              if (action['result'] != null) ...[
-                                const SizedBox(height: 5),
-                                Text(action['result'].toString(), style: TextStyle(
-                                  color: failed ? Colors.orangeAccent : done ? Colors.greenAccent : Colors.white70,
-                                  fontSize: 11,
-                                )),
-                              ],
-                              const SizedBox(height: 7),
-                              if (done)
-                                const Row(children: [
-                                  Icon(Icons.check_circle, color: Colors.greenAccent, size: 16),
-                                  SizedBox(width: 6),
-                                  Text('Imekamilika', style: TextStyle(fontSize: 11, color: Colors.greenAccent)),
-                                ])
-                              else
-                                SizedBox(
-                                  width: double.infinity,
-                                  child: OutlinedButton.icon(
-                                    onPressed: busyAction || state == 'needs_image'
-                                        ? null
-                                        : () => _runPlannedAction(i, actionIndex),
-                                    icon: busyAction
-                                        ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
-                                        : Icon(write ? Icons.verified_user_outlined : Icons.play_arrow_rounded, size: 16),
-                                    label: Text(busyAction
-                                        ? 'Inatekeleza...'
-                                        : failed
-                                            ? 'Jaribu tena'
-                                            : write ? 'Thibitisha na fanya' : 'Run read-only'),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        );
-                      }),
-                    ],
-                  ],
-                ),
-              ),
-            );
-          })),
-      if (attachments.isNotEmpty)
-        SizedBox(
-          height: 64,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-            children: attachments.map((item) => Container(
-              width: 210,
-              margin: const EdgeInsets.only(right: 8),
-              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-              decoration: BoxDecoration(color: const Color(0xFF171F30), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0xFF303A54))),
-              child: Row(children: [
-                if (item.isImage)
-                  ClipRRect(borderRadius: BorderRadius.circular(6), child: Image.memory(item.bytes, width: 38, height: 38, fit: BoxFit.cover))
-                else
-                  const Icon(Icons.description_outlined, size: 30, color: Color(0xFF9A91FF)),
-                const SizedBox(width: 8),
-                Expanded(child: Text(item.file.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11))),
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  padding: EdgeInsets.zero,
-                  onPressed: busy ? null : () => setState(() => attachments.remove(item)),
-                  icon: const Icon(Icons.close, size: 16),
-                ),
-              ]),
-            )).toList(),
-          ),
-        ),
-      SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(10, 8, 12, 12),
-          child: Row(children: [
-            IconButton(
-              tooltip: 'Ambatisha picha au faili',
-              onPressed: busy ? null : _pickAttachments,
-              icon: const Icon(Icons.add_circle_outline, color: Color(0xFF9A91FF), size: 28),
-            ),
-            Expanded(child: TextField(
-              controller: input,
-              minLines: 1,
-              maxLines: 5,
-              textInputAction: TextInputAction.send,
-              onSubmitted: (_) => send(),
-              decoration: InputDecoration(
-                hintText: 'Andika ujumbe au ambatisha file...',
-                filled: true,
-                fillColor: const Color(0xFF151B2B),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide.none),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
-              ),
-            )),
-            const SizedBox(width: 8),
-            IconButton.filled(
-              onPressed: busy ? null : send,
-              icon: const Icon(Icons.arrow_upward_rounded),
-              style: IconButton.styleFrom(backgroundColor: const Color(0xFF655BEE), minimumSize: const Size(50, 50)),
-            ),
-          ]),
-        ),
-      ),
-    ]),
-  );
-}
-, caseSensitive: false, dotAll: true).firstMatch(prompt.trim());
-    if (match != null) return match.group(1)!.trim();
-    return prompt.trim();
-  }
-
   Future<void> send() async {
     final rawPrompt = input.text.trim();
     if ((rawPrompt.isEmpty && attachments.isEmpty) || busy) return;
@@ -1053,19 +763,7 @@ $domSnapshot
       }
 
       final images = outgoing.where((item) => item.isImage).toList();
-      if (RegExp(r'(^|\\s)(run|execute|command|terminal|shell)\\b|endesha command|run command|tumia terminal|command runner', caseSensitive: false).hasMatch(rawPrompt)) {
-        if (mounted) setState(() => agentStage = 'Ninafungua Command Runner kwa ombi lako...');
-        if (mounted) {
-          await Navigator.of(context).push(MaterialPageRoute(builder: (_) => Scaffold(
-            appBar: AppBar(title: const Text('ETUZA Command Runner')),
-            body: CommandRunnerPage(endpoint: aiGateway, initialCommand: _extractCommandText(rawPrompt)),
-          )));
-          if (mounted) setState(() => messages.add(ChatMessage(
-            'Command Runner imefunguliwa. Kagua command na uthibitishe kabla ya kuiendesha; command zenye mabadiliko au mtandao zinaweza kuhitaji idhini zaidi.',
-            false,
-          )));
-        }
-      } else if (_isMessagingIntent(rawPrompt)) {
+      if (_isMessagingIntent(rawPrompt)) {
         if (mounted) setState(() => agentStage = 'Natafuta kitendo cha WhatsApp/Telegram...');
         final plan = await _planMessaging(
           session.accessToken,
@@ -1135,14 +833,48 @@ $domSnapshot
         if (result['success'] == false) throw Exception(result['error'] ?? 'Subagents hazijakamilisha kazi.');
         if (mounted) setState(() => messages.add(ChatMessage(_subagentSummary(result), false)));
       } else {
-        if (mounted) setState(() => agentStage = 'AI inafikiri na kuandaa jibu...');
-        final result = await _sendWithModelFallback(
-          session.accessToken,
-          prompt,
-          images,
-        );
-        if (result['success'] != true) throw Exception(result['error'] ?? result['code'] ?? 'AI haijajibu.');
-        if (mounted) setState(() => messages.add(ChatMessage(result['reply']?.toString() ?? '', false)));
+        if (images.isNotEmpty) {
+          if (mounted) setState(() => agentStage = 'AI inachambua picha na maandishi...');
+          final result = await _sendWithModelFallback(
+            session.accessToken,
+            prompt,
+            images,
+          );
+          if (result['success'] != true) throw Exception(result['error'] ?? result['code'] ?? 'AI haijajibu.');
+          if (mounted) setState(() => messages.add(ChatMessage(result['reply']?.toString() ?? '', false)));
+        } else {
+          if (mounted) setState(() => agentStage = 'AI inaamua kama inahitaji tools za backend...');
+          final result = await _runAutonomousAgent(session.accessToken, prompt);
+          if (result['code'] == 'ADMIN_REQUIRED') {
+            final fallback = await _sendWithModelFallback(
+              session.accessToken,
+              prompt,
+              const <_ChatAttachment>[],
+            );
+            if (fallback['success'] != true) throw Exception(fallback['error'] ?? 'AI haijajibu.');
+            final needsCommand = RegExp(
+              r'\b(run|execute|command|terminal|shell)\b|endesha command|tumia terminal',
+              caseSensitive: false,
+            ).hasMatch(rawPrompt);
+            final note = needsCommand
+                ? '\n\n⚠️ Backend command haikuendeshwa: session ya ETUZA admin inahitajika. Jibu hili ni la AI pekee.'
+                : '';
+            if (mounted) setState(() => messages.add(ChatMessage(
+              (fallback['reply']?.toString() ?? '') + note,
+              false,
+            )));
+          } else {
+            final toolCalls = (result['tool_calls'] as List? ?? [])
+                .whereType<Map>()
+                .toList();
+            final executed = toolCalls.where((item) => item['success'] == true).length;
+            final reply = (result['reply']?.toString() ?? '') +
+                (toolCalls.isEmpty
+                    ? ''
+                    : '\n\nBackend sandbox: command ${executed}/${toolCalls.length} imeendeshwa.');
+            if (mounted) setState(() => messages.add(ChatMessage(reply, false)));
+          }
+        }
       }
     } catch (e) {
       if (mounted) setState(() => messages.add(ChatMessage('Samahani, hitilafu imetokea: $e', false)));
@@ -1168,7 +900,7 @@ $domSnapshot
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: const Row(children: [Icon(Icons.auto_awesome, color: Color(0xFF9A91FF)), SizedBox(width: 10), Text('ETUZA AI', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1.2))]),
-      actions: [IconButton(tooltip: 'Browser', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => BrowserPage(onAskAi: _askBrowserAi, onPlanBrowserActions: _planBrowserActions))), icon: const Icon(Icons.language)), IconButton(tooltip: 'Command Runner', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => Scaffold(appBar: AppBar(title: const Text('ETUZA Command Runner')), body: const CommandRunnerPage(endpoint: aiGateway)))), icon: const Icon(Icons.terminal)), IconButton(tooltip: 'Connectors', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ConnectorsPage())), icon: const Icon(Icons.hub_outlined)), IconButton(tooltip: 'Agent Studio', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AgentStudioPage())), icon: const Icon(Icons.psychology_outlined)), IconButton(tooltip: 'Profile', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const EtuzaProfilePage())), icon: const Icon(Icons.account_circle_outlined)), IconButton(tooltip: 'Mazungumzo mapya', onPressed: () => setState(messages.clear), icon: const Icon(Icons.add_comment_outlined))],
+      actions: [IconButton(tooltip: 'Browser', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => BrowserPage(onAskAi: _askBrowserAi, onPlanBrowserActions: _planBrowserActions))), icon: const Icon(Icons.language)), IconButton(tooltip: 'Connectors', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ConnectorsPage())), icon: const Icon(Icons.hub_outlined)), IconButton(tooltip: 'Agent Studio', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AgentStudioPage())), icon: const Icon(Icons.psychology_outlined)), IconButton(tooltip: 'Profile', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const EtuzaProfilePage())), icon: const Icon(Icons.account_circle_outlined)), IconButton(tooltip: 'Mazungumzo mapya', onPressed: () => setState(messages.clear), icon: const Icon(Icons.add_comment_outlined))],
     ),
     body: Column(children: [
       Container(margin: const EdgeInsets.fromLTRB(14, 4, 14, 12), padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8), decoration: BoxDecoration(color: const Color(0xFF151B2B), borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFF282F45))), child: Row(children: [const Icon(Icons.tune, size: 18, color: Colors.white60), const SizedBox(width: 10), const Text('Modeli', style: TextStyle(color: Colors.white70)), const Spacer(), DropdownButtonHideUnderline(child: DropdownButton<String>(value: selectedModel == 'auto' || models.contains(selectedModel) ? selectedModel : 'auto', dropdownColor: const Color(0xFF151B2B), items: <String>['auto', ...models].map((m) => DropdownMenuItem(value: m, child: SizedBox(width: 205, child: Text(m == 'auto' ? 'Auto (recommended)' : m, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12))))).toList(), onChanged: busy ? null : (v) { if (v != null) setState(() => selectedModel = v); }))])),
