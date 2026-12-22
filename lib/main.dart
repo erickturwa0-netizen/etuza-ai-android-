@@ -778,6 +778,20 @@ $domSnapshot
             ));
           });
         }
+      } else if (_isBrowserIntent(rawPrompt)) {
+        if (mounted) setState(() => agentStage = 'Ninafungua Browser Agent na kuandaa kazi...');
+        if (mounted) {
+          await Navigator.of(context).push(MaterialPageRoute(builder: (_) => BrowserPage(
+            onAskAi: _askBrowserAi,
+            onPlanBrowserActions: _planBrowserActions,
+            initialTask: rawPrompt,
+            initialUrl: _browserUrlFromPrompt(rawPrompt),
+          )));
+          if (mounted) setState(() => messages.add(ChatMessage(
+            'Browser Agent imefunguliwa kwa ombi lako. Inaweza kusoma ukurasa, kukagua DOM, kutafuta links na kufanya hatua salama zinazoonekana. Vitendo vya kutuma/kuchapisha/kulipa au kubadilisha data vinahitaji idhini tofauti.',
+            false,
+          )));
+        }
       } else if (_shouldUseSubagents(rawPrompt)) {
         if (mounted) setState(() => agentStage = 'Main Supervisor anachagua Subagents...');
         final result = await _runSubagents(session.accessToken, prompt);
