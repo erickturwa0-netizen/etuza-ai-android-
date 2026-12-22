@@ -233,7 +233,7 @@ class _BrowserPageState extends State<BrowserPage> {
     try {
       const script = r\"\"\"
         (() => {
-          const clean = value => (value || '').replace(/\\s+/g, ' ').trim();
+          const clean = value => (value || '').replace(/\s+/g, ' ').trim();
           const links = [...document.querySelectorAll('a[href]')].slice(0, 100).map(a => ({text: clean(a.innerText || a.getAttribute('aria-label')), url: a.href})).filter(a => a.text || a.url);
           const headings = [...document.querySelectorAll('h1,h2,h3')].slice(0, 60).map(h => ({level: h.tagName, text: clean(h.innerText)})).filter(h => h.text);
           const tables = [...document.querySelectorAll('table')].slice(0, 12).map(table => [...table.querySelectorAll('tr')].slice(0, 40).map(row => [...row.querySelectorAll('th,td')].map(cell => clean(cell.innerText))));
