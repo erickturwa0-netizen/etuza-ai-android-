@@ -729,7 +729,7 @@ $domSnapshot
       }
 
       final images = outgoing.where((item) => item.isImage).toList();
-      if (RegExp(r'(^|\\s)(run|execute|command|terminal|shell)\\b|endesha command|run command|tumia terminal|command runner', caseSensitive: false).hasMatch(rawPrompt)) {
+      if (RegExp(r'(^|\s)(run|execute|command|terminal|shell)\b|endesha command|run command|tumia terminal|command runner', caseSensitive: false).hasMatch(rawPrompt)) {
         if (mounted) setState(() => agentStage = 'Ninafungua Command Runner kwa ombi lako...');
         if (mounted) {
           await Navigator.of(context).push(MaterialPageRoute(builder: (_) => Scaffold(
