@@ -1,6 +1,7 @@
 package com.etuza.ai
 
 import android.content.Intent
+import android.content.pm.PackageInfo
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -13,11 +14,38 @@ import java.io.File
 class MainActivity : FlutterActivity() {
     private val channelName = "etuza.ai/updater"
 
+    @Suppress("DEPRECATION")
+    private fun installedPackageInfo(): PackageInfo {
+        return packageManager.getPackageInfo(packageName, 0)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun installedVersionCode(info: PackageInfo): Long {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            info.longVersionCode
+        } else {
+            info.versionCode.toLong()
+        }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName).setMethodCallHandler { call, result ->
             when (call.method) {
                 "getBaseApkPath" -> result.success(applicationInfo.sourceDir)
+                "getInstalledVersionInfo" -> {
+                    try {
+                        val info = installedPackageInfo()
+                        result.success(
+                            mapOf(
+                                "versionName" to (info.versionName ?: ""),
+                                "versionCode" to installedVersionCode(info)
+                            )
+                        )
+                    } catch (error: Exception) {
+                        result.error("VERSION_READ_FAILED", error.message, null)
+                    }
+                }
                 "installApk" -> {
                     val path = call.argument<String>("path")
                     if (path.isNullOrBlank() || !File(path).exists()) {
