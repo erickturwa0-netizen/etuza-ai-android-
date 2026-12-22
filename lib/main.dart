@@ -619,7 +619,7 @@ $domSnapshot
     if (token == null) {
       setState(() {
         action['state'] = 'failed';
-        action['result'] = 'Ingia kwenye ETUZA kama admin kwanza kupitia Connectors.';
+        action['result'] = 'Session ya ETUZA haipatikani. Fungua app upya kisha ujaribu tena.';
       });
       return;
     }
