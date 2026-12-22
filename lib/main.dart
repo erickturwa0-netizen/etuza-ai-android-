@@ -427,6 +427,13 @@ $domSnapshot
     ).hasMatch(prompt);
   }
 
+  bool _shouldUseNativeResearchTools(String prompt) {
+    return RegExp(
+      r'web\\s*search|search\\s+(the\\s+)?web|search\\s+online|tafuta.{0,24}(mtandaoni|mtandao|web|github)|github|repository|repo\\b|api\\b|https?://|\\burl\\b|crawl|scrape|website|tovuti|browser|latest|current|nmap|port\\s*scan|scan.{0,24}ports|ports.{0,24}scan|tcp\\s+scan',
+      caseSensitive: false,
+    ).hasMatch(prompt);
+  }
+
   Future<Map<String, dynamic>> _runSubagents(String token, String prompt) async {
     final cyber = RegExp(
       r'hack|cyber|pentest|vulnerab|nmap|port scan|network scan|firewall audit|wireless security test|malware|security test',
@@ -1045,7 +1052,7 @@ $domSnapshot
             await _runPlannedAction(messageIndex, actionIndex);
           }
         }
-      } else if (_shouldUseSubagents(rawPrompt) && !_isBrowserIntent(rawPrompt)) {
+      } else if (_shouldUseSubagents(rawPrompt) && !_isBrowserIntent(rawPrompt) && !_shouldUseNativeResearchTools(rawPrompt)) {
         if (mounted) setState(() => agentStage = 'Main Supervisor anachagua Subagents...');
         final result = await _runSubagents(session.accessToken, prompt);
         if (result['success'] == false) throw Exception(result['error'] ?? 'Subagents hazijakamilisha kazi.');
@@ -1089,12 +1096,16 @@ $domSnapshot
             final deviceCalls = toolCalls.where((item) => item['tool'] == 'run_device_command').length;
             final browserCalls = toolCalls.where((item) => item['tool'] == 'run_browser_task').length;
             final pythonCalls = toolCalls.where((item) => item['tool'] == 'run_python').length;
+            final researchCalls = toolCalls.where((item) => const {
+              'web_search', 'github_search', 'fetch_webpage', 'api_get', 'dns_lookup', 'port_scan',
+            }.contains(item['tool'])).length;
             final toolSummary = toolCalls.isEmpty
                 ? ''
                 : '\n\nTools: ${executed}/${toolCalls.length} zimefanikiwa' +
                     (deviceCalls > 0 ? ' • Android commands: ${deviceCalls}' : '') +
                     (browserCalls > 0 ? ' • Browser tasks: ${browserCalls}' : '') +
-                    (pythonCalls > 0 ? ' • Python sandbox: ${pythonCalls}' : '') + '.';
+                    (pythonCalls > 0 ? ' • Python sandbox: ${pythonCalls}' : '') +
+                    (researchCalls > 0 ? ' • Web/GitHub/API/Network: ${researchCalls}' : '') + '.';
             final reply = (result['reply']?.toString() ?? '') + toolSummary;
             if (mounted) setState(() => messages.add(ChatMessage(reply, false)));
           }
