@@ -112,7 +112,7 @@ jobs:
               tag = release.get('tag_name', '')
               asset = next((a for a in release.get('assets', []) if a.get('name') == 'app-release.apk'), None)
               if asset and tag:
-              print(f"{tag}\t{asset['browser_download_url']}")
+                  print(f"{tag}\t{asset['browser_download_url']}")
                   count += 1
                   if count == 3:
                       break
