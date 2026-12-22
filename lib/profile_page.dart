@@ -170,18 +170,18 @@ class _EtuzaProfilePageState extends State<EtuzaProfilePage> {
       const Center(child: Text('ETUZA AI', style: TextStyle(fontSize: 23, fontWeight: FontWeight.bold))),
       Center(child: Text('Version $version', style: const TextStyle(color: Colors.white60))),
       const SizedBox(height: 28),
-      FilledButton.icon(
+      OutlinedButton.icon(
         onPressed: openRelease,
         icon: const Icon(Icons.open_in_new),
         label: const Text('CHECK OUR RELEASE'),
-        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+        style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
       ),
       const SizedBox(height: 12),
-      OutlinedButton.icon(
+      FilledButton.icon(
         onPressed: checking ? null : checkUpdate,
         icon: checking ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.system_update_alt),
-        label: const Text('CHECK FOR UPDATE'),
-        style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+        label: const Text('UPDATE'),
+        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
       ),
       const SizedBox(height: 14),
       Text(message, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70)),
