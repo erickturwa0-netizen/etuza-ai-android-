@@ -147,7 +147,11 @@ class _BrowserPageState extends State<BrowserPage> {
         if(['password','hidden','file','submit'].includes(type)||el.disabled)return 'BLOCKED';
         if(p.type==='click'){
           const label=(el.innerText||el.getAttribute('aria-label')||el.title||'').toLowerCase();
-          if(/delete|remove|pay|payment|purchase|buy now|submit|send|publish|share|unsubscribe|logout/.test(label))return 'BLOCKED';
+          if(/delete|remove|pay|payment|purchase|buy now|submit|send|publish|share|unsubscribe|logout|follow|like|subscribe|invite|block|ban|transfer|withdraw|checkout|place order|add to cart|save changes|update profile|confirm/.test(label))return 'BLOCKED';
+          if(tag==='a'){
+            const href=el.href||el.getAttribute('href')||'';
+            if(!/^https?:\\/\\//i.test(href))return 'BLOCKED_LINK';
+          }
           if(tag==='button' && el.form)return 'BLOCKED_FORM';
           if(el.getAttribute('role')==='submit' || el.closest('form') && el.matches('button[type="submit"],input[type="submit"]'))return 'BLOCKED_FORM';
           el.click(); return 'CLICKED';
@@ -171,7 +175,7 @@ class _BrowserPageState extends State<BrowserPage> {
     final raw=await controller.runJavaScriptReturningResult(script);
     var value=raw.toString();
     try { final decoded=jsonDecode(value); if(decoded is String)value=decoded; } catch (_) {}
-    if(value=='BLOCKED' || value=='BLOCKED_FORM')throw Exception('Action imezuiwa kwa usalama.');
+    if(value=='BLOCKED' || value=='BLOCKED_FORM' || value=='BLOCKED_LINK')throw Exception('Action imezuiwa kwa usalama.');
     if(['NOT_FOUND','WRONG_FIELD','WRONG_OPTION','FAILED'].contains(value))throw Exception('DOM action imeshindwa: '+value);
     return value;
   }
