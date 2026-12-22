@@ -429,7 +429,7 @@ $domSnapshot
 
   bool _shouldUseNativeResearchTools(String prompt) {
     return RegExp(
-      r'web\\s*search|search\\s+(the\\s+)?web|search\\s+online|tafuta.{0,24}(mtandaoni|mtandao|web|github)|github|repository|repo\\b|api\\b|https?://|\\burl\\b|crawl|scrape|website|tovuti|browser|latest|current|nmap|port\\s*scan|scan.{0,24}ports|ports.{0,24}scan|tcp\\s+scan',
+      r'web\s*search|search\s+(the\s+)?web|search\s+online|tafuta.{0,24}(mtandaoni|mtandao|web|github)|github|repository|repo\b|api\b|https?://|\burl\b|crawl|scrape|website|tovuti|browser|latest|current|nmap|port\s*scan|scan.{0,24}ports|ports.{0,24}scan|tcp\s+scan',
       caseSensitive: false,
     ).hasMatch(prompt);
   }
