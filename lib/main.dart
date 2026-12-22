@@ -103,7 +103,7 @@ class _ChatPageState extends State<ChatPage> {
   final attachments = <_ChatAttachment>[];
   final HttpClient attachmentHttp = HttpClient();
   List<String> models = const ['google/gemma-4-26b-a4b-it','gen-ai','nvidia/nemotron-3.5-super-vl','nvidia/nemotron-3-nano-omni-30b-a3b-reasoning','openrouter','meta/muse-ember-1.1','nvidia/nemotron-3.5-lightning','nvidia/nemotron-3-ultra-550b-a55b'];
-  String selectedModel = 'google/gemma-4-26b-a4b-it';
+  String selectedModel = 'auto';
   bool busy = false;
   String? loadError;
 
@@ -128,19 +128,92 @@ class _ChatPageState extends State<ChatPage> {
       if (!mounted) return;
       setState(() {
         if (fetched.isNotEmpty) models = fetched;
-        final preferred = row['default_model'] as String?;
-        selectedModel = models.contains(preferred) ? preferred! : models.first;
+        models = models.where((model) => model.trim().isNotEmpty && model != 'auto').toList();
+        if (models.isEmpty) {
+          models = const ['google/gemma-4-26b-a4b-it', 'gen-ai'];
+        }
+        selectedModel = 'auto';
       });
     } catch (e) { if (mounted) setState(() => loadError = 'Imeshindikana kupakia mipangilio ya AI: $e'); }
   }
 
+
+  List<String> _modelCandidates(String prompt, {bool hasImage = false}) {
+    final query = prompt.toLowerCase();
+    final candidates = <String>[];
+    void add(String model) {
+      if (models.contains(model) && !candidates.contains(model)) candidates.add(model);
+    }
+    void addFirstMatching(List<String> terms) {
+      final match = models.cast<String?>().firstWhere(
+        (model) => model != null && terms.any((term) => model.toLowerCase().contains(term)),
+        orElse: () => null,
+      );
+      if (match != null) add(match);
+    }
+
+    if (selectedModel != 'auto') add(selectedModel);
+
+    if (hasImage) {
+      addFirstMatching(['super-vl', 'vision', '-vl']);
+    } else if (RegExp(r'\b(architecture|reasoning|complex|deep|analy[sz]e|debug|security|research|compare|design a system)\b').hasMatch(query)) {
+      addFirstMatching(['reasoning', 'nemotron-3-nano', 'nemotron', 'gemma']);
+    } else if (RegExp(r'\b(code|coding|program|flutter|dart|rust|sql|api|bug|compile|github|software)\b').hasMatch(query)) {
+      addFirstMatching(['nemotron', 'gemma', 'gen-ai']);
+    } else {
+      addFirstMatching(['lightning', 'gen-ai', 'gemma']);
+    }
+
+    for (final model in models) {
+      add(model);
+      if (candidates.length >= 3) break;
+    }
+    return candidates.take(3).toList();
+  }
+
+  String _resolveModelForTask(String prompt) {
+    final candidates = _modelCandidates(prompt);
+    return candidates.isEmpty ? models.first : candidates.first;
+  }
+
+  Future<Map<String, dynamic>> _sendWithModelFallback(
+    String token,
+    String prompt,
+    List<_ChatAttachment> images,
+  ) async {
+    final candidates = _modelCandidates(prompt, hasImage: images.isNotEmpty);
+    String lastError = 'AI haijajibu.';
+    for (var index = 0; index < candidates.length; index++) {
+      final model = candidates[index];
+      try {
+        final result = images.isEmpty
+            ? await RustAi.send(token, prompt, model)
+            : await _sendImages(token, prompt, images, model);
+        if (result['success'] == true &&
+            result['reply']?.toString().trim().isNotEmpty == true) {
+          return {
+            ...result,
+            'routed_model': model,
+            'fallback_attempts': index,
+          };
+        }
+        lastError = (result['error'] ?? result['code'] ?? 'Provider haijajibu.').toString();
+      } catch (error) {
+        lastError = error.toString().replaceFirst('Exception: ', '');
+      }
+    }
+    return {
+      'success': false,
+      'error': 'Model zote zilizowashwa zimeshindwa kujibu. Jaribio la mwisho: $lastError',
+    };
+  }
 
   Future<String> _askBrowserAi(String pageText) async {
     var session = Supabase.instance.client.auth.currentSession;
     if (session == null) session = (await Supabase.instance.client.auth.signInAnonymously()).session;
     if (session == null) throw Exception('Imeshindikana kuanzisha session.');
     final prompt = 'Soma ukurasa huu wa tovuti na ujibu ombi la mtumiaji kwa kutumia taarifa zilizo ndani yake. Taja kama taarifa haipo.\n\nMAUDHUI YA UKURASA:\n${pageText.substring(0, pageText.length > 12000 ? 12000 : pageText.length)}';
-    final result = await RustAi.send(session.accessToken, prompt, selectedModel);
+    final result = await RustAi.send(session.accessToken, prompt, _resolveModelForTask(prompt));
     if (result['success'] != true) throw Exception(result['error'] ?? 'AI haijajibu.');
     return result['reply']?.toString() ?? '';
   }
@@ -164,7 +237,7 @@ $task
 Current page URL, text and DOM:
 $domSnapshot
 ''';
-    final result = await RustAi.send(session.accessToken, prompt, selectedModel);
+    final result = await RustAi.send(session.accessToken, prompt, _resolveModelForTask(prompt));
     if (result['success'] != true) throw Exception(result['error'] ?? 'Browser planner haijajibu.');
     return result['reply']?.toString() ?? '{"explanation":"Hakuna mpango uliopatikana","actions":[]}';
   }
@@ -348,7 +421,7 @@ $domSnapshot
       'agentAction': 'messaging_plan',
       'prompt': prompt,
       'conversationContext': context,
-      'model': selectedModel,
+      'model': _resolveModelForTask(prompt),
     })));
     final response = await request.close().timeout(const Duration(seconds: 70));
     final raw = await response.transform(utf8.decoder).join();
@@ -590,9 +663,11 @@ $domSnapshot
           });
         }
       } else {
-        final result = images.isEmpty
-            ? await RustAi.send(session.accessToken, prompt, selectedModel)
-            : await _sendImages(session.accessToken, prompt, images, selectedModel);
+        final result = await _sendWithModelFallback(
+          session.accessToken,
+          prompt,
+          images,
+        );
         if (result['success'] != true) throw Exception(result['error'] ?? result['code'] ?? 'AI haijajibu.');
         if (mounted) setState(() => messages.add(ChatMessage(result['reply']?.toString() ?? '', false)));
       }
@@ -623,7 +698,7 @@ $domSnapshot
       actions: [IconButton(tooltip: 'Browser', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => BrowserPage(onAskAi: _askBrowserAi, onPlanBrowserActions: _planBrowserActions))), icon: const Icon(Icons.language)), IconButton(tooltip: 'Connectors', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ConnectorsPage())), icon: const Icon(Icons.hub_outlined)), IconButton(tooltip: 'Agent Studio', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AgentStudioPage())), icon: const Icon(Icons.psychology_outlined)), IconButton(tooltip: 'Downloads', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DownloadManagerPage())), icon: const Icon(Icons.download_for_offline_outlined)), IconButton(tooltip: 'Profile', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const EtuzaProfilePage())), icon: const Icon(Icons.account_circle_outlined)), IconButton(tooltip: 'Mazungumzo mapya', onPressed: () => setState(messages.clear), icon: const Icon(Icons.add_comment_outlined))],
     ),
     body: Column(children: [
-      Container(margin: const EdgeInsets.fromLTRB(14, 4, 14, 12), padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8), decoration: BoxDecoration(color: const Color(0xFF151B2B), borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFF282F45))), child: Row(children: [const Icon(Icons.tune, size: 18, color: Colors.white60), const SizedBox(width: 10), const Text('Modeli', style: TextStyle(color: Colors.white70)), const Spacer(), DropdownButtonHideUnderline(child: DropdownButton<String>(value: models.contains(selectedModel) ? selectedModel : models.first, dropdownColor: const Color(0xFF151B2B), items: models.map((m) => DropdownMenuItem(value: m, child: SizedBox(width: 205, child: Text(m, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12))))).toList(), onChanged: busy ? null : (v) { if (v != null) setState(() => selectedModel = v); }))])),
+      Container(margin: const EdgeInsets.fromLTRB(14, 4, 14, 12), padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8), decoration: BoxDecoration(color: const Color(0xFF151B2B), borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFF282F45))), child: Row(children: [const Icon(Icons.tune, size: 18, color: Colors.white60), const SizedBox(width: 10), const Text('Modeli', style: TextStyle(color: Colors.white70)), const Spacer(), DropdownButtonHideUnderline(child: DropdownButton<String>(value: selectedModel == 'auto' || models.contains(selectedModel) ? selectedModel : 'auto', dropdownColor: const Color(0xFF151B2B), items: <String>['auto', ...models].map((m) => DropdownMenuItem(value: m, child: SizedBox(width: 205, child: Text(m == 'auto' ? 'Auto (recommended)' : m, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12))))).toList(), onChanged: busy ? null : (v) { if (v != null) setState(() => selectedModel = v); }))])),
       if (loadError != null) Padding(padding: const EdgeInsets.all(10), child: Text(loadError!, style: const TextStyle(color: Colors.orangeAccent))),
       Expanded(child: messages.isEmpty
         ? Center(child: Padding(padding: const EdgeInsets.all(28), child: Column(mainAxisSize: MainAxisSize.min, children: [Container(width: 76, height: 76, decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFF7068FF), Color(0xFF19B6C9)]), borderRadius: BorderRadius.circular(24)), child: const Icon(Icons.auto_awesome, size: 38, color: Colors.white)), const SizedBox(height: 22), const Text('Karibu ETUZA AI', style: TextStyle(fontSize: 25, fontWeight: FontWeight.bold)), const SizedBox(height: 8), const Text('Uliza swali lolote. Nipo tayari kukusaidia.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white60))])))
