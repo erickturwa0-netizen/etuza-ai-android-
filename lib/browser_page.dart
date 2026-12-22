@@ -4,7 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 class BrowserPage extends StatefulWidget {
-  const BrowserPage({super.key, required this.onAskAi, required this.onPlanBrowserActions});
+  const BrowserPage({super.key, required this.onAskAi, required this.onPlanBrowserActions, this.initialUrl, this.initialTask});
+  final String? initialUrl;
+  final String? initialTask;
   final Future<String> Function(String pageText) onAskAi;
   final Future<String> Function(String task, String domSnapshot) onPlanBrowserActions;
 
@@ -22,11 +24,13 @@ class _BrowserPageState extends State<BrowserPage> {
   int progress = 0;
   String? pageError;
   bool askingAi = false;
+  bool _initialTaskStarted = false;
   String? aiReply;
 
   @override
   void initState() {
     super.initState();
+    taskController.text = widget.initialTask ?? '';
     controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setNavigationDelegate(NavigationDelegate(
@@ -37,7 +41,15 @@ class _BrowserPageState extends State<BrowserPage> {
           if (mounted) setState(() { address.text = url; pageError = null; loading = true; });
         },
         onPageFinished: (url) {
-          if (mounted) setState(() { address.text = url; loading = false; progress = 100; });
+          if (mounted) {
+            setState(() { address.text = url; loading = false; progress = 100; });
+            if (!_initialTaskStarted && (widget.initialTask?.trim().isNotEmpty ?? false)) {
+              _initialTaskStarted = true;
+              Future.delayed(const Duration(milliseconds: 650), () {
+                if (mounted) runBrowserTask();
+              });
+            }
+          }
         },
         onWebResourceError: (error) {
           if (error.isForMainFrame == true && mounted) {
@@ -45,7 +57,7 @@ class _BrowserPageState extends State<BrowserPage> {
           }
         },
       ))
-      ..loadRequest(Uri.parse('https://www.google.com'));
+      ..loadRequest(Uri.parse(widget.initialUrl ?? 'https://www.google.com'));
   }
 
   @override
@@ -109,7 +121,7 @@ class _BrowserPageState extends State<BrowserPage> {
           const tag=el.tagName.toLowerCase(), type=(el.getAttribute('type')||'').toLowerCase();
           const text=(el.innerText||el.getAttribute('aria-label')||el.title||el.placeholder||'').trim().slice(0,120);
           const options=tag==='select'?[...el.options].slice(0,20).map(o=>({value:o.value,text:(o.innerText||'').trim().slice(0,70)})):[];
-          return {id:i+1,tag,type,text,placeholder:el.getAttribute('placeholder')||'',href:tag==='a'?(el.href||'').slice(0,300):'',disabled:!!el.disabled,blocked:type==='submit'||risky.test(text),options};
+          return {id:i+1,tag,type,text,placeholder:el.getAttribute('placeholder')||'',href:tag==='a'?(el.href||'').slice(0,300):'',disabled:!!el.disabled,formSubmit:type==='submit'||!!(el.form&&tag==='button'),blocked:risky.test(text),options};
         });
         return JSON.stringify({url:location.href,title:document.title,pageText:(document.body?.innerText||'').slice(0,6000),elements});
       })()
@@ -136,13 +148,14 @@ class _BrowserPageState extends State<BrowserPage> {
         const p=$payload, el=document.querySelector('[data-etuza-id="'+p.id+'"]');
         if(!el)return 'NOT_FOUND';
         const tag=el.tagName.toLowerCase(), type=(el.getAttribute('type')||'').toLowerCase();
-        if(['password','hidden','file','submit'].includes(type)||el.disabled)return 'BLOCKED';
-        if(p.type==='click'){
+        if(['password','hidden','file'].includes(type)||el.disabled)return 'BLOCKED';
+        if(p.type==='click'||p.type==='submit'){
           const label=(el.innerText||el.getAttribute('aria-label')||el.title||'').toLowerCase();
-          if(/delete|remove|pay|payment|purchase|buy now|submit|send|publish|share|unsubscribe|logout/.test(label))return 'BLOCKED';
-          if(tag==='button' && el.form)return 'BLOCKED_FORM';
-          if(el.getAttribute('role')==='submit' || el.closest('form') && el.matches('button[type="submit"],input[type="submit"]'))return 'BLOCKED_FORM';
-          el.click(); return 'CLICKED';
+          if(/delete|remove|pay|payment|purchase|buy now|publish|unsubscribe|logout/.test(label))return 'BLOCKED';
+          const isSubmit=type==='submit'||el.getAttribute('role')==='submit'||!!(el.form&&tag==='button');
+          if(isSubmit&&p.type!=='submit')return 'BLOCKED_FORM';
+          if(p.type==='submit'&&!isSubmit)return 'NOT_A_FORM_SUBMIT';
+          el.click(); return p.type==='submit'?'SUBMITTED':'CLICKED';
         }
         if(p.type==='type'){
           if(!['input','textarea'].includes(tag))return 'WRONG_FIELD';
@@ -181,7 +194,7 @@ class _BrowserPageState extends State<BrowserPage> {
       final decoded=jsonDecode(raw);
       if(decoded is! Map||decoded['actions'] is! List)throw Exception('AI haikurudisha JSON sahihi.');
       final actions=(decoded['actions'] as List).whereType<Map>().map((v)=>Map<String,dynamic>.from(v)).take(6).toList();
-      const allowed={'click','type','select','scroll','extract'};
+      const allowed={'click','type','select','scroll','extract','submit'};
       for(final a in actions){
         if(!allowed.contains(a['type']))throw Exception('DOM action isiyoruhusiwa.');
         if(a['type']!='scroll'&&(a['element_id'] is! int||a['element_id']<1||a['element_id']>70))throw Exception('Element ID si sahihi.');
@@ -194,14 +207,14 @@ class _BrowserPageState extends State<BrowserPage> {
       final descriptions=actions.asMap().entries.map((e){
         final a=e.value, id=a['element_id']?.toString()??'';
         final kind=a['type'];
-        final detail=kind=='type'?'andika kwenye field #'+id:kind=='select'?'chagua kwenye field #'+id:kind=='scroll'?'scroll':kind=='extract'?'soma element #'+id:'click element #'+id;
+        final detail=kind=='type'?'andika kwenye field #'+id:kind=='select'?'chagua kwenye field #'+id:kind=='scroll'?'scroll':kind=='extract'?'soma element #'+id:kind=='submit'?'wasilisha form #'+id:'click element #'+id;
         return (e.key+1).toString()+'. '+detail;
       }).join('\n');
       final approved=await showDialog<bool>(
         context:context,
         builder:(context)=>AlertDialog(
           title:const Text('Kagua Browser Agent actions'),
-          content:Text('Kazi: '+task+'\n\n'+descriptions+'\n\nPassword fields hazisomwi na hakuna form itakayotumwa.'),
+          content:Text('Kazi: '+task+'\n\n'+descriptions+'\n\nPassword/OTP fields hazisomwi. Kila hatua inakaguliwa kabla ya kuendeshwa; malipo, ununuzi, kufuta akaunti au vitendo vya hatari vimezuiwa.'),
           actions:[
             TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Ghairi')),
             FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Idhinisha')),
@@ -249,6 +262,7 @@ class _BrowserPageState extends State<BrowserPage> {
         IconButton(tooltip: 'Back', onPressed: () async { if (await controller.canGoBack()) controller.goBack(); }, icon: const Icon(Icons.arrow_back)),
         IconButton(tooltip: 'Forward', onPressed: () async { if (await controller.canGoForward()) controller.goForward(); }, icon: const Icon(Icons.arrow_forward)),
         IconButton(tooltip: 'Reload', onPressed: () => controller.reload(), icon: const Icon(Icons.refresh)),
+        IconButton(tooltip: 'Funga Browser', onPressed: () => Navigator.of(context).maybePop(), icon: const Icon(Icons.close)),
       ],
     ),
     body: Column(children: [
