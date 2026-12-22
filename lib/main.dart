@@ -580,15 +580,16 @@ $domSnapshot
             initialUrl: _browserUrlFromPrompt(browserTask),
           )),
         );
+        final cleanBrowserResult = browserResult?.trim() ?? '';
         toolResults.add({
           'tool': 'run_browser_task',
           'task': browserTask,
           'reason': pending['reason']?.toString() ?? '',
-          'success': browserResult?.trim().isNotEmpty == true,
-          'stdout': browserResult?.trim().isNotEmpty == true
-              ? browserResult!.trim().substring(0, browserResult.length > 7000 ? 7000 : browserResult.length)
-              : '',
-          'stderr': browserResult?.trim().isNotEmpty == true
+          'success': cleanBrowserResult.isNotEmpty,
+          'stdout': cleanBrowserResult.length > 7000
+              ? cleanBrowserResult.substring(0, 7000)
+              : cleanBrowserResult,
+          'stderr': cleanBrowserResult.isNotEmpty
               ? ''
               : 'Browser imefungwa kabla ya kurudisha matokeo.',
         });
