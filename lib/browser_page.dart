@@ -251,6 +251,72 @@ class _BrowserPageState extends State<BrowserPage> {
     finally { if (mounted) setState(() => askingAi = false); }
   }
 
+  Future<void> crawlSite() async {
+    if (askingAi || loading) return;
+    setState(() { askingAi = true; aiReply = null; planNotice = 'Inachunguza kurasa za tovuti hii...'; });
+    try {
+      const script = r"""
+        (async () => {
+          const clean = value => (value || '').replace(/\s+/g, ' ').trim();
+          const origin = location.origin;
+          const seen = new Set([location.href]);
+          const queue = [...document.querySelectorAll('a[href]')]
+            .map(a => a.href)
+            .filter(url => {
+              try {
+                const u = new URL(url);
+                if (u.origin !== origin || !['http:', 'https:'].includes(u.protocol)) return false;
+                u.hash = '';
+                return !seen.has(u.href);
+              } catch (_) { return false; }
+            });
+          const urls = [];
+          for (const raw of queue) {
+            const u = new URL(raw); u.hash = '';
+            if (!seen.has(u.href)) { seen.add(u.href); urls.push(u.href); }
+            if (urls.length >= 12) break;
+          }
+          const current = {
+            url: location.href,
+            title: document.title,
+            headings: [...document.querySelectorAll('h1,h2,h3')].slice(0, 25).map(h => clean(h.innerText)).filter(Boolean),
+            text: clean(document.body?.innerText).slice(0, 7000)
+          };
+          const pages = await Promise.all(urls.map(async url => {
+            try {
+              const response = await fetch(url, { credentials: 'same-origin' });
+              if (!response.ok) return { url, error: 'HTTP ' + response.status };
+              const html = await response.text();
+              const doc = new DOMParser().parseFromString(html, 'text/html');
+              return {
+                url,
+                title: doc.title || '',
+                headings: [...doc.querySelectorAll('h1,h2,h3')].slice(0, 20).map(h => clean(h.textContent)).filter(Boolean),
+                text: clean(doc.body?.innerText || doc.body?.textContent).slice(0, 5000)
+              };
+            } catch (error) { return { url, error: String(error) }; }
+          }));
+          return JSON.stringify({ origin, crawled: pages.length + 1, current, pages });
+        })()
+      """;
+      final raw = await controller.runJavaScriptReturningResult(script);
+      var data = raw.toString();
+      try { final decoded = jsonDecode(data); if (decoded is String) data = decoded; } catch (_) {}
+      final parsed = jsonDecode(data);
+      if (parsed is! Map) throw Exception('Crawler haikupata majibu sahihi.');
+      if (mounted) {
+        setState(() {
+          aiReply = const JsonEncoder.withIndent('  ').convert(parsed);
+          planNotice = 'Utafiti wa kurasa nyingi umekamilika: kurasa ' + (parsed['crawled']?.toString() ?? '?') + ' za domain hii.';
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => planNotice = 'Multi-page crawler imeshindwa: ' + e.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => askingAi = false);
+    }
+  }
+
   Future<void> showAiReply() async {
     await showModalBottomSheet<void>(
       context: context,
@@ -349,7 +415,11 @@ class _BrowserPageState extends State<BrowserPage> {
             const SizedBox(height: 5),
             Row(children: [
               Expanded(child: OutlinedButton.icon(onPressed: askingAi ? null : () async { await scrapeCurrentPage(); if (mounted && aiReply != null) showAiReply(); }, icon: const Icon(Icons.travel_explore), label: const Text('Scrape ukurasa'))),
-              const SizedBox(width: 8),
+              const SizedBox(width: 6),
+              Expanded(child: OutlinedButton.icon(onPressed: askingAi ? null : () async { await crawlSite(); if (mounted && aiReply != null) showAiReply(); }, icon: const Icon(Icons.account_tree_outlined), label: const Text('Crawl kurasa'))),
+            ]),
+            const SizedBox(height: 5),
+            Row(children: [
               Expanded(child: OutlinedButton.icon(onPressed: askingAi ? null : () async { await askAi(); if (mounted && aiReply != null) showAiReply(); }, icon: askingAi ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.auto_awesome), label: Text(askingAi ? 'AI inasoma...' : 'Uliza ETUZA AI'))),
             ]),
           ]),
