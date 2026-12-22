@@ -183,6 +183,12 @@ class _BrowserPageState extends State<BrowserPage> {
 
   Future<void> runBrowserTask() async {
     final task=taskController.text.trim();
+    final closeRequest = RegExp(r'\\b(close|funga|exit|rudi kwenye chat)\\b', caseSensitive: false).hasMatch(task) &&
+        RegExp(r'\\b(browser|dirisha)\\b', caseSensitive: false).hasMatch(task);
+    if (closeRequest) {
+      if (mounted) Navigator.of(context).maybePop();
+      return;
+    }
     if(task.length<3||planning||loading)return;
     setState((){planning=true;planNotice=null;});
     try{
