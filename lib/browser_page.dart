@@ -4,7 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 class BrowserPage extends StatefulWidget {
-  const BrowserPage({super.key, required this.onAskAi, required this.onPlanBrowserActions});
+  const BrowserPage({super.key, required this.onAskAi, required this.onPlanBrowserActions, this.initialTask, this.initialUrl});
+  final String? initialTask;
+  final String? initialUrl;
   final Future<String> Function(String pageText) onAskAi;
   final Future<String> Function(String task, String domSnapshot) onPlanBrowserActions;
 
@@ -23,10 +25,12 @@ class _BrowserPageState extends State<BrowserPage> {
   String? pageError;
   bool askingAi = false;
   String? aiReply;
+  bool _initialTaskStarted = false;
 
   @override
   void initState() {
     super.initState();
+    if (widget.initialTask?.trim().isNotEmpty == true) taskController.text = widget.initialTask!.trim();
     controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setNavigationDelegate(NavigationDelegate(
@@ -38,6 +42,10 @@ class _BrowserPageState extends State<BrowserPage> {
         },
         onPageFinished: (url) {
           if (mounted) setState(() { address.text = url; loading = false; progress = 100; });
+          if (!_initialTaskStarted && widget.initialTask?.trim().isNotEmpty == true) {
+            _initialTaskStarted = true;
+            Future<void>.delayed(const Duration(milliseconds: 700), () { if (mounted) runBrowserTask(); });
+          }
         },
         onWebResourceError: (error) {
           if (error.isForMainFrame == true && mounted) {
@@ -45,7 +53,7 @@ class _BrowserPageState extends State<BrowserPage> {
           }
         },
       ))
-      ..loadRequest(Uri.parse('https://www.google.com'));
+      ..loadRequest(Uri.parse(widget.initialUrl?.trim().isNotEmpty == true ? widget.initialUrl!.trim() : (widget.initialTask?.trim().isNotEmpty == true ? Uri.https('www.google.com', '/search', {'q': widget.initialTask!.trim()}).toString() : 'https://www.google.com')));
   }
 
   @override
@@ -219,6 +227,30 @@ class _BrowserPageState extends State<BrowserPage> {
     }finally{if(mounted)setState(()=>planning=false);}
   }
 
+  Future<void> scrapeCurrentPage() async {
+    if (askingAi || loading) return;
+    setState(() { askingAi = true; aiReply = null; });
+    try {
+      const script = r\"\"\"
+        (() => {
+          const clean = value => (value || '').replace(/\\s+/g, ' ').trim();
+          const links = [...document.querySelectorAll('a[href]')].slice(0, 100).map(a => ({text: clean(a.innerText || a.getAttribute('aria-label')), url: a.href})).filter(a => a.text || a.url);
+          const headings = [...document.querySelectorAll('h1,h2,h3')].slice(0, 60).map(h => ({level: h.tagName, text: clean(h.innerText)})).filter(h => h.text);
+          const tables = [...document.querySelectorAll('table')].slice(0, 12).map(table => [...table.querySelectorAll('tr')].slice(0, 40).map(row => [...row.querySelectorAll('th,td')].map(cell => clean(cell.innerText))));
+          const meta = [...document.querySelectorAll('meta[name],meta[property]')].slice(0, 50).map(m => ({name: m.getAttribute('name') || m.getAttribute('property'), content: m.content || ''}));
+          return JSON.stringify({url: location.href, title: document.title, headings, meta, links, tables, text: clean(document.body?.innerText).slice(0, 20000)});
+        })()
+      \"\"\";
+      final raw = await controller.runJavaScriptReturningResult(script);
+      var data = raw.toString();
+      try { final decoded = jsonDecode(data); if (decoded is String) data = decoded; } catch (_) {}
+      final parsed = jsonDecode(data);
+      if (parsed is! Map) throw Exception('Scraper haikupata muundo wa ukurasa.');
+      if (mounted) setState(() => aiReply = const JsonEncoder.withIndent('  ').convert(parsed));
+    } catch (e) { if (mounted) setState(() => aiReply = 'Scraper imeshindwa: '+e.toString()); }
+    finally { if (mounted) setState(() => askingAi = false); }
+  }
+
   Future<void> showAiReply() async {
     await showModalBottomSheet<void>(
       context: context,
@@ -315,14 +347,11 @@ class _BrowserPageState extends State<BrowserPage> {
               ),
             ]),
             const SizedBox(height: 5),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: askingAi ? null : () async { await askAi(); if (mounted && aiReply != null) showAiReply(); },
-                icon: askingAi ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.auto_awesome),
-                label: Text(askingAi ? 'ETUZA AI inasoma ukurasa...' : 'Uliza ETUZA AI kuhusu ukurasa huu'),
-              ),
-            ),
+            Row(children: [
+              Expanded(child: OutlinedButton.icon(onPressed: askingAi ? null : () async { await scrapeCurrentPage(); if (mounted && aiReply != null) showAiReply(); }, icon: const Icon(Icons.travel_explore), label: const Text('Scrape ukurasa'))),
+              const SizedBox(width: 8),
+              Expanded(child: OutlinedButton.icon(onPressed: askingAi ? null : () async { await askAi(); if (mounted && aiReply != null) showAiReply(); }, icon: askingAi ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.auto_awesome), label: Text(askingAi ? 'AI inasoma...' : 'Uliza ETUZA AI'))),
+            ]),
           ]),
         ),
       ),
