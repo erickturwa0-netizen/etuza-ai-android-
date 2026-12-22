@@ -6,7 +6,7 @@ on:
     paths: ['lib/**', 'rust/**', 'android/**', 'pubspec.yaml', 'scripts/**', '.github/workflows/android.yml']
 concurrency:
   group: etuza-ai-release-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 permissions:
   contents: write
 jobs:
