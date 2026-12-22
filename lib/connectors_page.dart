@@ -78,7 +78,7 @@ class ConnectorsPage extends StatelessWidget {
           ),
           const SizedBox(height: 20),
           const Text(
-            'Telegram na WhatsApp sessions zinahifadhiwa tofauti kwa kila guest user. Disconnect hapa haiathiri akaunti za ETUZA HUB au za watumiaji wengine.',
+            'Telegram na WhatsApp sessions zinahifadhiwa tofauti kwa kila mtumiaji wa ETUZA AI. Disconnect hapa haiathiri akaunti za ETUZA HUB au za watumiaji wengine.',
             style: TextStyle(
                 color: Colors.white54, fontSize: 11, height: 1.45),
           ),
@@ -302,7 +302,7 @@ class _TelegramAccountConnectorState extends State<_TelegramAccountConnector> {
       builder: (context) => AlertDialog(
         title: const Text('Disconnect Telegram?'),
         content: const Text(
-          'Telegram session hii ni ya guest account yako ya ETUZA AI pekee. Una uhakika unataka kuikata?',
+          'Telegram session hii ni ya akaunti yako ya ETUZA AI pekee. Una uhakika unataka kuikata?',
         ),
         actions: [
           TextButton(
