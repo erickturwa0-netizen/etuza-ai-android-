@@ -156,6 +156,8 @@ class _ChatPageState extends State<ChatPage> {
 
     if (hasImage) {
       addFirstMatching(['super-vl', 'vision', '-vl']);
+      if (candidates.isEmpty) add(models.first);
+      return candidates.take(1).toList();
     } else if (RegExp(r'\b(architecture|reasoning|complex|deep|analy[sz]e|debug|security|research|compare|design a system)\b').hasMatch(query)) {
       addFirstMatching(['reasoning', 'nemotron-3-nano', 'nemotron', 'gemma']);
     } else if (RegExp(r'\b(code|coding|program|flutter|dart|rust|sql|api|bug|compile|github|software)\b').hasMatch(query)) {
