@@ -77,38 +77,6 @@ class ConnectorsPage extends StatelessWidget {
             )),
           ),
           const SizedBox(height: 20),
-          const Text('Tool calling & web search',
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 8),
-          _ConnectorCard(
-            icon: Icons.travel_explore_rounded,
-            iconColor: const Color(0xFF73B7FF),
-            title: 'Website Search & Research',
-            subtitle:
-                'Tafuta tovuti, habari mpya, scrape webpage na fanya research. ETUZA AI hutafuta tool inayofaa kwenye katalogi ya Composio.',
-            status: 'SERPER • FIRECRAWL • EXA + 2,000+ integrations',
-            buttonText: 'Fungua Web Search',
-            onTap: () => Navigator.of(context).push(MaterialPageRoute(
-              builder: (_) => const AgentToolsPage(
-                initialQuery:
-                    'Search the public web for the latest information and return relevant results with titles, URLs, snippets and dates. Discover a suitable available search provider such as Exa, Tavily, Firecrawl or SerpAPI. Also find news search and webpage scraping tools.',
-              ),
-            )),
-          ),
-          const SizedBox(height: 10),
-          _ConnectorCard(
-            icon: Icons.build_circle_outlined,
-            iconColor: const Color(0xFFB7A7FF),
-            title: 'Universal API Tools',
-            subtitle:
-                'Tafuta tool kwa kazi unayotaka. Schemas na actions hupakiwa pale zinapohitajika, badala ya kupakia maelfu ya definitions kwenye simu.',
-            status: 'Dynamic tool discovery • Composio',
-            buttonText: 'Fungua ETUZA Tools',
-            onTap: () => Navigator.of(context).push(MaterialPageRoute(
-              builder: (_) => const AgentToolsPage(),
-            )),
-          ),
-          const SizedBox(height: 12),
           const Text(
             'Telegram na WhatsApp sessions zinahifadhiwa tofauti kwa kila guest user. Disconnect hapa haiathiri akaunti za ETUZA HUB au za watumiaji wengine.',
             style: TextStyle(
