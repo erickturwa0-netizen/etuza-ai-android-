@@ -1,0 +1,21 @@
+name: Validate ETUZA AI chat tool integration
+
+on:
+  pull_request:
+    paths:
+      - "lib/main.dart"
+      - "pubspec.yaml"
+      - ".github/workflows/chat-tools-validation.yml"
+
+jobs:
+  flutter:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Resolve Flutter dependencies
+        run: flutter pub get
+      - name: Analyze Dart source
+        run: flutter analyze --no-fatal-infos
