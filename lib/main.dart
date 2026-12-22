@@ -524,6 +524,11 @@ $domSnapshot
     final message = messages[messageIndex];
     if (actionIndex < 0 || actionIndex >= message.actions.length) return;
     final action = message.actions[actionIndex];
+    if (action['platform'] == 'connectors') {
+      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ConnectorsPage()));
+      if (mounted) setState(() { action['state'] = 'succeeded'; action['result'] = 'Ukurasa wa kuunganisha akaunti umefunguliwa.'; });
+      return;
+    }
     final state = action['state']?.toString() ?? 'pending';
     if (state == 'running' || state == 'succeeded') return;
 
@@ -638,6 +643,16 @@ $domSnapshot
             .whereType<Map>()
             .map((item) => Map<String, dynamic>.from(item))
             .toList();
+        final planReply = plan['reply']?.toString() ?? '';
+        if (actions.isEmpty && RegExp(r'connect|unganish|haijaunganish|not connected|not linked', caseSensitive: false).hasMatch(planReply)) {
+          actions.add({
+            'platform': 'connectors',
+            'operation': 'open_connectors',
+            'summary': 'Unganisha WhatsApp au Telegram',
+            'requiresConfirmation': false,
+            'state': 'pending',
+          });
+        }
         final imageOperations = {'update_profile_picture', 'set_chat_photo'};
         final needsImage = actions.any((item) => imageOperations.contains(item['operation']));
         if (needsImage) {
