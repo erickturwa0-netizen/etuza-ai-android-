@@ -20,7 +20,7 @@ import 'browser_page.dart';
 import 'update_service.dart';
 import 'connectors_page.dart';
 import 'agent_studio_page.dart';
-import 'download_manager_page.dart';
+import 'command_runner_page.dart';
 
 const supabaseUrl = 'https://vfdiuratrukfsubwldaq.supabase.co';
 const supabaseKey = 'sb_publishable_t_cOZ0Z0Z9QlIRQF-2YaLA_xJvLHxc8';
@@ -105,6 +105,7 @@ class _ChatPageState extends State<ChatPage> {
   List<String> models = const ['google/gemma-4-26b-a4b-it','gen-ai','nvidia/nemotron-3.5-super-vl','nvidia/nemotron-3-nano-omni-30b-a3b-reasoning','openrouter','meta/muse-ember-1.1','nvidia/nemotron-3.5-lightning','nvidia/nemotron-3-ultra-550b-a55b'];
   String selectedModel = 'auto';
   bool busy = false;
+  String agentStage = 'Nafikiri...';
   String? loadError;
 
   @override
@@ -607,6 +608,7 @@ $domSnapshot
       if (session == null) session = (await Supabase.instance.client.auth.signInAnonymously()).session;
       if (session == null) throw Exception('Imeshindikana kuanzisha session.');
 
+      if (mounted) setState(() => agentStage = 'Ninachambua ombi lako...');
       final textFiles = outgoing.where((item) => !item.isImage && item.extractedText.trim().isNotEmpty);
       final attachmentContext = textFiles.map((item) =>
         '[FILE: ' + item.file.name + ']\n' + item.extractedText
@@ -626,6 +628,7 @@ $domSnapshot
 
       final images = outgoing.where((item) => item.isImage).toList();
       if (_isMessagingIntent(rawPrompt)) {
+        if (mounted) setState(() => agentStage = 'Natafuta kitendo cha WhatsApp/Telegram...');
         final plan = await _planMessaging(
           session.accessToken,
           rawPrompt,
@@ -665,6 +668,7 @@ $domSnapshot
           });
         }
       } else {
+        if (mounted) setState(() => agentStage = 'AI inafikiri na kuandaa jibu...');
         final result = await _sendWithModelFallback(
           session.accessToken,
           prompt,
@@ -677,7 +681,7 @@ $domSnapshot
       if (mounted) setState(() => messages.add(ChatMessage('Samahani, hitilafu imetokea: $e', false)));
     } finally {
       if (mounted) {
-        setState(() => busy = false);
+        setState(() { busy = false; agentStage = 'Tayari'; });
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (scroll.hasClients) scroll.animateTo(scroll.position.maxScrollExtent, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
         });
@@ -697,7 +701,7 @@ $domSnapshot
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: const Row(children: [Icon(Icons.auto_awesome, color: Color(0xFF9A91FF)), SizedBox(width: 10), Text('ETUZA AI', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1.2))]),
-      actions: [IconButton(tooltip: 'Browser', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => BrowserPage(onAskAi: _askBrowserAi, onPlanBrowserActions: _planBrowserActions))), icon: const Icon(Icons.language)), IconButton(tooltip: 'Connectors', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ConnectorsPage())), icon: const Icon(Icons.hub_outlined)), IconButton(tooltip: 'Agent Studio', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AgentStudioPage())), icon: const Icon(Icons.psychology_outlined)), IconButton(tooltip: 'Downloads', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DownloadManagerPage())), icon: const Icon(Icons.download_for_offline_outlined)), IconButton(tooltip: 'Profile', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const EtuzaProfilePage())), icon: const Icon(Icons.account_circle_outlined)), IconButton(tooltip: 'Mazungumzo mapya', onPressed: () => setState(messages.clear), icon: const Icon(Icons.add_comment_outlined))],
+      actions: [IconButton(tooltip: 'Browser', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => BrowserPage(onAskAi: _askBrowserAi, onPlanBrowserActions: _planBrowserActions))), icon: const Icon(Icons.language)), IconButton(tooltip: 'Command Runner', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const Scaffold(appBar: AppBar(title: Text('ETUZA Command Runner')), body: CommandRunnerPage(endpoint: aiGateway)))), icon: const Icon(Icons.terminal)), IconButton(tooltip: 'Connectors', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ConnectorsPage())), icon: const Icon(Icons.hub_outlined)), IconButton(tooltip: 'Agent Studio', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AgentStudioPage())), icon: const Icon(Icons.psychology_outlined)), IconButton(tooltip: 'Profile', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const EtuzaProfilePage())), icon: const Icon(Icons.account_circle_outlined)), IconButton(tooltip: 'Mazungumzo mapya', onPressed: () => setState(messages.clear), icon: const Icon(Icons.add_comment_outlined))],
     ),
     body: Column(children: [
       Container(margin: const EdgeInsets.fromLTRB(14, 4, 14, 12), padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8), decoration: BoxDecoration(color: const Color(0xFF151B2B), borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFF282F45))), child: Row(children: [const Icon(Icons.tune, size: 18, color: Colors.white60), const SizedBox(width: 10), const Text('Modeli', style: TextStyle(color: Colors.white70)), const Spacer(), DropdownButtonHideUnderline(child: DropdownButton<String>(value: selectedModel == 'auto' || models.contains(selectedModel) ? selectedModel : 'auto', dropdownColor: const Color(0xFF151B2B), items: <String>['auto', ...models].map((m) => DropdownMenuItem(value: m, child: SizedBox(width: 205, child: Text(m == 'auto' ? 'Auto (recommended)' : m, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12))))).toList(), onChanged: busy ? null : (v) { if (v != null) setState(() => selectedModel = v); }))])),
@@ -705,7 +709,7 @@ $domSnapshot
       Expanded(child: messages.isEmpty
         ? Center(child: Padding(padding: const EdgeInsets.all(28), child: Column(mainAxisSize: MainAxisSize.min, children: [Container(width: 76, height: 76, decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFF7068FF), Color(0xFF19B6C9)]), borderRadius: BorderRadius.circular(24)), child: const Icon(Icons.auto_awesome, size: 38, color: Colors.white)), const SizedBox(height: 22), const Text('Karibu ETUZA AI', style: TextStyle(fontSize: 25, fontWeight: FontWeight.bold)), const SizedBox(height: 8), const Text('Uliza swali lolote. Nipo tayari kukusaidia.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white60))])))
         : ListView.builder(controller: scroll, padding: const EdgeInsets.fromLTRB(14, 4, 14, 16), itemCount: messages.length + (busy ? 1 : 0), itemBuilder: (context, i) {
-            if (i == messages.length) return const Padding(padding: EdgeInsets.all(12), child: Align(alignment: Alignment.centerLeft, child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))));
+            if (i == messages.length) return Padding(padding: const EdgeInsets.all(12), child: Align(alignment: Alignment.centerLeft, child: Container(padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10), decoration: BoxDecoration(color: const Color(0xFF171F30), borderRadius: BorderRadius.circular(14)), child: Row(mainAxisSize: MainAxisSize.min, children: [const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)), const SizedBox(width: 9), Text(agentStage, style: const TextStyle(fontSize: 12, color: Colors.white70))]))));
             final m = messages[i];
             return Align(
               alignment: m.fromUser ? Alignment.centerRight : Alignment.centerLeft,
