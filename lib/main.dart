@@ -19,8 +19,7 @@ import 'profile_page.dart';
 import 'browser_page.dart';
 import 'update_service.dart';
 import 'connectors_page.dart';
-import 'agent_studio_page.dart';
-import 'download_manager_page.dart';
+import 'whatsapp_group_agent_page.dart';
 
 const supabaseUrl = 'https://vfdiuratrukfsubwldaq.supabase.co';
 const supabaseKey = 'sb_publishable_t_cOZ0Z0Z9QlIRQF-2YaLA_xJvLHxc8';
@@ -387,6 +386,67 @@ $domSnapshot
     return Map<String, dynamic>.from(decoded);
   }
 
+  bool _isBrowserIntent(String prompt) {
+    final value = prompt.toLowerCase();
+    final hasNavigationVerb = RegExp(
+      r'\\b(open|fungua|nenda|tembelea|ingia|visit|browse|navigate|tumia browser|tafuta kwenye website)\\b',
+    ).hasMatch(value);
+    final hasWebsiteTarget = RegExp(r'\\b(website|web site|site|browser|http|www\\.)\\b').hasMatch(value) ||
+        RegExp(r'(https?://)?[a-z0-9-]+\\.[a-z]{2,}').hasMatch(value);
+    return hasNavigationVerb && hasWebsiteTarget;
+  }
+
+  String? _extractBrowserUrl(String prompt) {
+    final match = RegExp(
+      r'((?:https?://)?(?:www\\.)?[a-z0-9][a-z0-9.-]*\\.[a-z]{2,}(?:/[^\\s]*)?)',
+      caseSensitive: false,
+    ).firstMatch(prompt);
+    if (match == null) return null;
+    final value = match.group(1)!;
+    return value.startsWith('http://') || value.startsWith('https://')
+        ? value
+        : 'https://$value';
+  }
+
+  bool _mentionsPlatform(String prompt, String platform) =>
+      RegExp(platform, caseSensitive: false).hasMatch(prompt);
+
+  Future<Map<String, dynamic>> _connectorStatus(String token) async {
+    final client = HttpClient();
+    try {
+      final uri = Uri.parse(messagingGateway).replace(
+        queryParameters: {'view': 'connections'},
+      );
+      final request = await client.getUrl(uri);
+      request.headers.set(HttpHeaders.authorizationHeader, 'Bearer ' + token);
+      request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+      final response = await request.close().timeout(const Duration(seconds: 20));
+      final raw = await response.transform(utf8.decoder).join();
+      final decoded = jsonDecode(raw);
+      if (response.statusCode < 200 || response.statusCode >= 300 || decoded is! Map) {
+        throw Exception(decoded is Map
+            ? (decoded['error']?.toString() ?? 'Connector status haipatikani.')
+            : 'Connector status haijasomeka.');
+      }
+      return Map<String, dynamic>.from(decoded);
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  Future<void> _openConnector(Map<String, dynamic> action) async {
+    final platform = action['platform']?.toString();
+    if (platform == 'whatsapp') {
+      await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => const WhatsAppGroupAgentPage(),
+      ));
+    } else {
+      await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => const ConnectorsPage(),
+      ));
+    }
+  }
+
   bool _isMessagingIntent(String prompt) {
     return RegExp(
       r'whatsapp|telegram|inbox|mazungumzo|ujumbe|message|chat|group|kundi|channel|profile picture|profile photo|picha ya profile|jina la (akaunti|account|group|kundi)|username|status|about|ongeza mwanachama|ondoa mwanachama|futa ujumbe|tuma ujumbe|soma ujumbe|badili jina',
@@ -625,7 +685,51 @@ $domSnapshot
       }
 
       final images = outgoing.where((item) => item.isImage).toList();
-      if (_isMessagingIntent(rawPrompt)) {
+      if (_isBrowserIntent(rawPrompt)) {
+        if (mounted) {
+          setState(() => messages.add(ChatMessage(
+            'Ninafungua browser na kutekeleza hatua salama za ombi lako. Hatua za kutuma au kubadilisha taarifa zitahitaji uthibitisho wako.',
+            false,
+          )));
+        }
+        await Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => BrowserPage(
+            onAskAi: _askBrowserAi,
+            onPlanBrowserActions: _planBrowserActions,
+            initialUrl: _extractBrowserUrl(rawPrompt),
+            initialTask: rawPrompt,
+          ),
+        ));
+      } else if (_isMessagingIntent(rawPrompt)) {
+        final status = await _connectorStatus(session.accessToken);
+        final whatsapp = status['whatsapp'] is Map
+            ? Map<String, dynamic>.from(status['whatsapp'] as Map)
+            : <String, dynamic>{};
+        final telegram = status['telegram'] is Map
+            ? Map<String, dynamic>.from(status['telegram'] as Map)
+            : <String, dynamic>{};
+        final needsConnect = <Map<String, dynamic>>[];
+        if (_mentionsPlatform(rawPrompt, 'whatsapp') && whatsapp['connected'] != true) {
+          needsConnect.add({
+            'type': 'connect', 'platform': 'whatsapp', 'state': 'pending',
+            'summary': 'Unganisha WhatsApp Linked Device',
+          });
+        }
+        if (_mentionsPlatform(rawPrompt, 'telegram') && telegram['connected'] != true) {
+          needsConnect.add({
+            'type': 'connect', 'platform': 'telegram', 'state': 'pending',
+            'summary': 'Unganisha Telegram Personal Account',
+          });
+        }
+        if (needsConnect.isNotEmpty) {
+          if (mounted) {
+            setState(() => messages.add(ChatMessage(
+              'Akaunti haijaunganishwa bado. Bonyeza kitufe hapa chini ili kuiunganisha; ukimaliza rudi kwenye chat na urudie agizo lako.',
+              false,
+              actions: needsConnect,
+            )));
+          }
+        } else {
         final plan = await _planMessaging(
           session.accessToken,
           rawPrompt,
@@ -664,6 +768,7 @@ $domSnapshot
             ));
           });
         }
+        }
       } else {
         final result = await _sendWithModelFallback(
           session.accessToken,
@@ -697,7 +802,7 @@ $domSnapshot
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       title: const Row(children: [Icon(Icons.auto_awesome, color: Color(0xFF9A91FF)), SizedBox(width: 10), Text('ETUZA AI', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: 1.2))]),
-      actions: [IconButton(tooltip: 'Browser', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => BrowserPage(onAskAi: _askBrowserAi, onPlanBrowserActions: _planBrowserActions))), icon: const Icon(Icons.language)), IconButton(tooltip: 'Connectors', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ConnectorsPage())), icon: const Icon(Icons.hub_outlined)), IconButton(tooltip: 'Agent Studio', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AgentStudioPage())), icon: const Icon(Icons.psychology_outlined)), IconButton(tooltip: 'Downloads', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DownloadManagerPage())), icon: const Icon(Icons.download_for_offline_outlined)), IconButton(tooltip: 'Profile', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const EtuzaProfilePage())), icon: const Icon(Icons.account_circle_outlined)), IconButton(tooltip: 'Mazungumzo mapya', onPressed: () => setState(messages.clear), icon: const Icon(Icons.add_comment_outlined))],
+      actions: [IconButton(tooltip: 'Browser', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => BrowserPage(onAskAi: _askBrowserAi, onPlanBrowserActions: _planBrowserActions))), icon: const Icon(Icons.language)), IconButton(tooltip: 'Profile', onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const EtuzaProfilePage())), icon: const Icon(Icons.account_circle_outlined)), IconButton(tooltip: 'Mazungumzo mapya', onPressed: () => setState(messages.clear), icon: const Icon(Icons.add_comment_outlined))],
     ),
     body: Column(children: [
       Container(margin: const EdgeInsets.fromLTRB(14, 4, 14, 12), padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8), decoration: BoxDecoration(color: const Color(0xFF151B2B), borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFF282F45))), child: Row(children: [const Icon(Icons.tune, size: 18, color: Colors.white60), const SizedBox(width: 10), const Text('Modeli', style: TextStyle(color: Colors.white70)), const Spacer(), DropdownButtonHideUnderline(child: DropdownButton<String>(value: selectedModel == 'auto' || models.contains(selectedModel) ? selectedModel : 'auto', dropdownColor: const Color(0xFF151B2B), items: <String>['auto', ...models].map((m) => DropdownMenuItem(value: m, child: SizedBox(width: 205, child: Text(m == 'auto' ? 'Auto (recommended)' : m, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12))))).toList(), onChanged: busy ? null : (v) { if (v != null) setState(() => selectedModel = v); }))])),
@@ -773,16 +878,20 @@ $domSnapshot
                                   width: double.infinity,
                                   child: OutlinedButton.icon(
                                     onPressed: busyAction || state == 'needs_image'
-                                        ? null
-                                        : () => _runPlannedAction(i, actionIndex),
+                                         ? null
+                                         : action['type'] == 'connect'
+                                             ? () => _openConnector(action)
+                                             : () => _runPlannedAction(i, actionIndex),
                                     icon: busyAction
                                         ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
                                         : Icon(write ? Icons.verified_user_outlined : Icons.play_arrow_rounded, size: 16),
                                     label: Text(busyAction
-                                        ? 'Inatekeleza...'
-                                        : failed
-                                            ? 'Jaribu tena'
-                                            : write ? 'Thibitisha na fanya' : 'Run read-only'),
+                                         ? 'Inatekeleza...'
+                                         : action['type'] == 'connect'
+                                             ? (action['platform'] == 'whatsapp' ? 'Unganisha WhatsApp' : 'Unganisha Telegram')
+                                             : failed
+                                                 ? 'Jaribu tena'
+                                                 : write ? 'Thibitisha na fanya' : 'Run read-only'),
                                   ),
                                 ),
                             ],
