@@ -96,6 +96,7 @@ class ChatPage extends StatefulWidget {
 }
 
 class _ChatPageState extends State<ChatPage> {
+  static const MethodChannel _agentToolChannel = MethodChannel('etuza.ai/agent');
   final input = TextEditingController();
   final scroll = ScrollController();
   final messages = <ChatMessage>[];
@@ -488,40 +489,155 @@ $domSnapshot
     return Map<String, dynamic>.from(decoded);
   }
 
+  bool _deviceCommandNeedsConfirmation(String command) {
+    final pieces = command.trim().split(RegExp(r'\\s+'));
+    final first = pieces.isEmpty ? '' : pieces.first;
+    final binary = first.split('/').last;
+    return const {'mkdir', 'touch', 'cp', 'mv', 'rm'}.contains(binary);
+  }
+
+  Future<bool> _confirmDeviceCommand(String command, String reason) async {
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Thibitisha amri ya Android'),
+        content: SelectableText(
+          'Sababu: ' + (reason.isEmpty ? 'ETUZA AI inaomba kubadilisha mafaili.' : reason) +
+          '\\n\\nCommand: ' + command +
+          '\\n\\nCommand itafanya kazi ndani ya ETUZA agent workspace pekee. Hakuna root au access ya app nyingine.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Ghairi'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Thibitisha'),
+          ),
+        ],
+      ),
+    );
+    return accepted == true;
+  }
+
   Future<Map<String, dynamic>> _runAutonomousAgent(
     String token,
     String prompt,
   ) async {
-    final request = await attachmentHttp.postUrl(Uri.parse(aiGateway));
-    request.headers.set(HttpHeaders.authorizationHeader, 'Bearer ' + token);
-    request.headers.contentType = ContentType.json;
-    request.headers.set(HttpHeaders.acceptHeader, 'application/json');
-    request.add(utf8.encode(jsonEncode({
-      'agentAction': 'auto_agent',
-      'prompt': prompt,
-      'model': _resolveModelForTask(prompt),
-    })));
-    final response = await request.close().timeout(const Duration(seconds: 270));
-    final raw = await response.transform(utf8.decoder).join();
-    dynamic decoded;
-    try {
-      decoded = jsonDecode(raw);
-    } catch (_) {
-      throw Exception('Autonomous backend imerudisha jibu lisilosomeka.');
+    final toolResults = <Map<String, dynamic>>[];
+    // Six bounded tool actions, followed by one final synthesis turn.
+    for (var round = 0; round < 7; round++) {
+      final deviceToolsAvailable = round < 6;
+      final request = await attachmentHttp.postUrl(Uri.parse(aiGateway));
+      request.headers.set(HttpHeaders.authorizationHeader, 'Bearer ' + token);
+      request.headers.contentType = ContentType.json;
+      request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+      request.add(utf8.encode(jsonEncode({
+        'agentAction': 'auto_agent',
+        'prompt': prompt,
+        'model': _resolveModelForTask(prompt),
+        'deviceToolsAvailable': deviceToolsAvailable,
+        'toolResults': toolResults,
+      })));
+      final response = await request.close().timeout(const Duration(seconds: 110));
+      final raw = await response.transform(utf8.decoder).join();
+      dynamic decoded;
+      try {
+        decoded = jsonDecode(raw);
+      } catch (_) {
+        throw Exception('Autonomous backend imerudisha jibu lisilosomeka.');
+      }
+      if (decoded is! Map) {
+        throw Exception('Autonomous backend response si sahihi.');
+      }
+      final result = Map<String, dynamic>.from(decoded);
+      if (response.statusCode == 403 && result['code'] == 'ADMIN_REQUIRED') {
+        return result;
+      }
+      if (response.statusCode < 200 || response.statusCode >= 300 ||
+          result['success'] != true) {
+        throw Exception(result['error']?.toString() ??
+            'Autonomous backend haikukamilisha ombi.');
+      }
+
+      final pending = result['pending_tool'];
+      if (pending is! Map) return result;
+      final toolName = pending['name']?.toString() ?? '';
+      if (toolName != 'run_device_command' || !deviceToolsAvailable) {
+        throw Exception('Agent ameomba tool ambayo haipatikani kwenye ETUZA app.');
+      }
+      final command = pending['command']?.toString().trim() ?? '';
+      final reason = pending['reason']?.toString().trim() ?? '';
+      if (command.isEmpty || command.length > 1200) {
+        toolResults.add({
+          'tool': 'run_device_command',
+          'command': command,
+          'reason': reason,
+          'success': false,
+          'stderr': 'Command haipo au imezidi herufi 1,200.',
+        });
+        continue;
+      }
+
+      final needsConfirmation = pending['requires_confirmation'] == true ||
+          _deviceCommandNeedsConfirmation(command);
+      final approved = !needsConfirmation ||
+          await _confirmDeviceCommand(command, reason);
+      if (!approved) {
+        toolResults.add({
+          'tool': 'run_device_command',
+          'command': command,
+          'reason': reason,
+          'success': false,
+          'denied': true,
+          'stderr': 'Mtumiaji hakuidhinisha amri. Hakuna mabadiliko yaliyofanyika.',
+        });
+        continue;
+      }
+
+      if (mounted) setState(() => agentStage = 'Android Tool: ' + command);
+      try {
+        final execution = await _agentToolChannel.invokeMapMethod<String, dynamic>(
+          'runAgentCommand',
+          {'command': command, 'confirmed': approved},
+        );
+        final output = execution ?? <String, dynamic>{};
+        toolResults.add({
+          'tool': 'run_device_command',
+          'command': command,
+          'reason': reason,
+          'success': output['success'] == true,
+          'exitCode': output['exitCode'],
+          'stdout': output['stdout']?.toString() ?? '',
+          'stderr': output['stderr']?.toString() ?? output['error']?.toString() ?? '',
+          'durationMs': output['durationMs'] ?? 0,
+        });
+      } on PlatformException catch (error) {
+        toolResults.add({
+          'tool': 'run_device_command',
+          'command': command,
+          'reason': reason,
+          'success': false,
+          'stderr': error.message ?? error.code,
+        });
+      } catch (error) {
+        toolResults.add({
+          'tool': 'run_device_command',
+          'command': command,
+          'reason': reason,
+          'success': false,
+          'stderr': error.toString(),
+        });
+      }
     }
-    if (decoded is! Map) {
-      throw Exception('Autonomous backend response si sahihi.');
-    }
-    final result = Map<String, dynamic>.from(decoded);
-    if (response.statusCode == 403 && result['code'] == 'ADMIN_REQUIRED') {
-      return result;
-    }
-    if (response.statusCode < 200 || response.statusCode >= 300 ||
-        result['success'] != true) {
-      throw Exception(result['error']?.toString() ??
-          'Autonomous backend haikukamilisha ombi.');
-    }
-    return result;
+
+    return {
+      'success': true,
+      'mode': 'autonomous_backend_agent',
+      'reply': 'Nimefikia kikomo cha hatua sita za tool kwa ombi hili. Matokeo yaliyopatikana yameambatanishwa; tuma hatua inayofuata ili niendelee.',
+      'tool_calls': toolResults,
+    };
   }
 
   String _subagentSummary(Map<String, dynamic> result) {
@@ -889,10 +1005,14 @@ $domSnapshot
                 .whereType<Map>()
                 .toList();
             final executed = toolCalls.where((item) => item['success'] == true).length;
-            final reply = (result['reply']?.toString() ?? '') +
-                (toolCalls.isEmpty
-                    ? ''
-                    : '\n\nBackend sandbox: command ${executed}/${toolCalls.length} imeendeshwa.');
+            final deviceCalls = toolCalls.where((item) => item['tool'] == 'run_device_command').length;
+            final pythonCalls = toolCalls.where((item) => item['tool'] == 'run_python').length;
+            final toolSummary = toolCalls.isEmpty
+                ? ''
+                : '\\n\\nTools: ${executed}/${toolCalls.length} zimefanikiwa' +
+                    (deviceCalls > 0 ? ' • Android commands: ${deviceCalls}' : '') +
+                    (pythonCalls > 0 ? ' • Python sandbox: ${pythonCalls}' : '') + '.';
+            final reply = (result['reply']?.toString() ?? '') + toolSummary;
             if (mounted) setState(() => messages.add(ChatMessage(reply, false)));
           }
         }
