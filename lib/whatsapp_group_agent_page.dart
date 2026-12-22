@@ -80,16 +80,6 @@ class _WhatsAppGroupAgentPageState extends State<WhatsAppGroupAgentPage>
 
   Future<void> _connect({bool reconnect = false}) async {
     if (_isConnecting || !mounted) return;
-    var token = _supabase.auth.currentSession?.accessToken;
-    if (token == null) {
-      final guest = await _supabase.auth.signInAnonymously();
-      token = guest.session?.accessToken;
-    }
-    if (token == null) {
-      setState(() => _error = 'Guest session haipatikani. Fungua upya ETUZA AI kisha ujaribu tena.');
-      return;
-    }
-
     _reconnectTimer?.cancel();
     _reconnectTimer = null;
     _wantsConnection = true;
@@ -102,6 +92,14 @@ class _WhatsAppGroupAgentPageState extends State<WhatsAppGroupAgentPage>
     });
 
     try {
+      var token = _supabase.auth.currentSession?.accessToken;
+      if (token == null) {
+        final guest = await _supabase.auth.signInAnonymously();
+        token = guest.session?.accessToken;
+      }
+      if (token == null) {
+        throw Exception('Guest session haipatikani. Fungua upya ETUZA AI kisha ujaribu tena.');
+      }
       final socket = await WebSocket.connect(
         _whatsAppSocketUrl,
         headers: {'Authorization': 'Bearer ' + token},
