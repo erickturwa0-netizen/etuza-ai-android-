@@ -4,8 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class CommandRunnerPage extends StatefulWidget {
-  const CommandRunnerPage({super.key, required this.endpoint});
+  const CommandRunnerPage({super.key, required this.endpoint, this.initialCommand});
   final String endpoint;
+  final String? initialCommand;
 
   @override
   State<CommandRunnerPage> createState() => _CommandRunnerPageState();
@@ -21,6 +22,12 @@ class _CommandRunnerPageState extends State<CommandRunnerPage> {
   String _stderr = '';
   String? _error;
   int? _durationMs;
+
+  @override
+  void initState() {
+    super.initState();
+    _command.text = widget.initialCommand?.trim() ?? '';
+  }
 
   @override
   void dispose() {
