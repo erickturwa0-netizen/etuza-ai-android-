@@ -171,6 +171,36 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun validatePathArguments(binary: String, args: List<String>, root: File): String? {
+        when (binary) {
+            "cp", "mv", "touch" -> {
+                if (args.any { it.startsWith("-") }) {
+                    return "$binary inaruhusiwa bila options; toa njia za mafaili moja kwa moja."
+                }
+            }
+            "grep" -> {
+                if (args.any { it == "-f" || it == "--file" || it.startsWith("--file=") }) {
+                    return "grep -f/--file imezuiwa ili isiweze kusoma pattern file nje ya workspace."
+                }
+            }
+            "find" -> {
+                if (args.any {
+                    it == "-exec" || it == "-execdir" || it == "-delete" ||
+                    it == "-files0-from" || it.startsWith("-files0-from=") ||
+                    it == "-fprint" || it == "-fprint0" || it == "-fprintf"
+                }) {
+                    return "find -exec, -delete na file-input/output options haziruhusiwi."
+                }
+            }
+            "du" -> {
+                if (args.any {
+                    it == "--files0-from" || it.startsWith("--files0-from=") ||
+                    it == "--exclude-from" || it.startsWith("--exclude-from=") || it == "-X"
+                }) {
+                    return "du file-list options zimezuiwa nje ya ETUZA workspace."
+                }
+            }
+        }
+
         val nonOptions = args.filterNot { it.startsWith("-") || it == "--" }
         val paths = when (binary) {
             "grep" -> if (nonOptions.size > 1) nonOptions.drop(1) else emptyList()
