@@ -20,8 +20,6 @@ class WhatsAppGroupAgentPage extends StatefulWidget {
 
 class _WhatsAppGroupAgentPageState extends State<WhatsAppGroupAgentPage>
     with WidgetsBindingObserver {
-  final _email = TextEditingController();
-  final _password = TextEditingController();
   final _eventsScroll = ScrollController();
 
   WebSocket? _socket;
@@ -30,7 +28,7 @@ class _WhatsAppGroupAgentPageState extends State<WhatsAppGroupAgentPage>
   Timer? _heartbeatTimer;
 
   bool _checking = true;
-  bool _isAdmin = false;
+  bool _hasSession = false;
   bool _isConnecting = false;
   bool _wantsConnection = false;
   bool _emergencyStop = false;
@@ -62,19 +60,16 @@ class _WhatsAppGroupAgentPageState extends State<WhatsAppGroupAgentPage>
     try {
       _socket?.close(WebSocketStatus.normalClosure, 'ETUZA page closed');
     } catch (_) {}
-    _email.dispose();
-    _password.dispose();
     _eventsScroll.dispose();
     super.dispose();
   }
 
-  bool get _hasAdminSession =>
-      _supabase.auth.currentUser?.appMetadata['role'] == 'admin';
+  bool get _hasUserSession => _supabase.auth.currentSession != null;
 
   Future<void> _checkAdmin() async {
     if (!mounted) return;
     setState(() {
-      _isAdmin = _hasAdminSession;
+      _hasSession = _hasUserSession;
       _checking = false;
     });
   }
@@ -96,44 +91,11 @@ class _WhatsAppGroupAgentPageState extends State<WhatsAppGroupAgentPage>
     });
   }
 
-  Future<void> _signInAdmin() async {
-    if (_isConnecting) return;
-    setState(() {
-      _isConnecting = true;
-      _error = null;
-      _notice = null;
-    });
-    try {
-      final result = await _supabase.auth.signInWithPassword(
-        email: _email.text.trim(),
-        password: _password.text,
-      );
-      _password.clear();
-      if (result.user?.appMetadata['role'] != 'admin') {
-        await _supabase.auth.signOut();
-        throw Exception('Akaunti hii si ETUZA Admin. Tumia akaunti yenye admin role.');
-      }
-      if (!mounted) return;
-      setState(() {
-        _isAdmin = true;
-        _isConnecting = false;
-        _notice = 'Admin session imeunganishwa.';
-      });
-      _log('ETUZA Admin ame-login.');
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _isConnecting = false;
-        _error = e.toString().replaceFirst('Exception: ', '');
-      });
-    }
-  }
-
   Future<void> _connect({bool reconnect = false}) async {
-    if (_isConnecting || !_isAdmin || !mounted) return;
+    if (_isConnecting || !_hasSession || !mounted) return;
     final token = _supabase.auth.currentSession?.accessToken;
     if (token == null) {
-      setState(() => _error = 'Admin session imeisha. Ingia tena.');
+      setState(() => _error = 'Session ya ETUZA haipatikani. Fungua app upya.');
       return;
     }
 
@@ -619,49 +581,12 @@ class _WhatsAppGroupAgentPageState extends State<WhatsAppGroupAgentPage>
     memberPhone.dispose();
   }
 
-  Widget _loginPanel() => Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(22),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.admin_panel_settings_outlined, size: 54, color: Color(0xFF9A91FF)),
-                const SizedBox(height: 14),
-                const Text('ETUZA Admin login inahitajika', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-                const SizedBox(height: 8),
-                const Text(
-                  'WhatsApp Linked Device itatumia akaunti yako ya kawaida. Ingia kwa ETUZA admin ili kuanza pairing.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.white70),
-                ),
-                const SizedBox(height: 18),
-                TextField(
-                  controller: _email,
-                  keyboardType: TextInputType.emailAddress,
-                  decoration: const InputDecoration(labelText: 'Admin email'),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: _password,
-                  obscureText: true,
-                  decoration: const InputDecoration(labelText: 'Admin password'),
-                ),
-                const SizedBox(height: 14),
-                SizedBox(
-                  width: double.infinity,
-                  child: FilledButton(
-                    onPressed: _isConnecting ? null : _signInAdmin,
-                    child: Text(_isConnecting ? 'Inaingia...' : 'Ingia kama admin'),
-                  ),
-                ),
-                if (_error != null) Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  child: Text(_error!, style: const TextStyle(color: Colors.orangeAccent)),
-                ),
-              ],
-            ),
+  Widget _loginPanel() => const Center(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Text(
+            'Session ya ETUZA haipatikani. Funga na ufungue app tena.',
+            textAlign: TextAlign.center,
           ),
         ),
       );
@@ -884,7 +809,7 @@ class _WhatsAppGroupAgentPageState extends State<WhatsAppGroupAgentPage>
   @override
   Widget build(BuildContext context) {
     if (_checking) return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    if (!_isAdmin) {
+    if (!_hasSession) {
       return Scaffold(
         appBar: AppBar(title: const Text('WhatsApp Group Agent')),
         body: _loginPanel(),
