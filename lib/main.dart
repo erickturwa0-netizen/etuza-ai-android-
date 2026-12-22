@@ -526,6 +526,71 @@ $domSnapshot
     String prompt,
   ) async {
     final toolResults = <Map<String, dynamic>>[];
+    String? authorizedScope;
+    var authorizationConfirmed = false;
+    final needsPortScan = RegExp(
+      r'port\\s*scan|nmap|scan\\s+ports|tcp\\s+scan',
+      caseSensitive: false,
+    ).hasMatch(prompt);
+    if (needsPortScan) {
+      final scopeController = TextEditingController();
+      var confirmed = false;
+      final approval = await showDialog<Map<String, dynamic>>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (dialogContext, setDialogState) => AlertDialog(
+            title: const Text('Idhini ya port scan'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'ETUZA itafanya TCP connect check ndogo kwenye public host moja tu (hadi ports 16). Tumia domain/IP unayomiliki au uliyopewa ruhusa ya maandishi. Private/LAN targets na scan pana zimezuiwa.',
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: scopeController,
+                  autocorrect: false,
+                  decoration: const InputDecoration(
+                    labelText: 'Domain au public IP iliyoidhinishwa',
+                    hintText: 'example.com',
+                  ),
+                ),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: confirmed,
+                  onChanged: (value) => setDialogState(() => confirmed = value == true),
+                  title: const Text(
+                    'Namiliki target hii au nina ruhusa ya maandishi ya kuijaribu',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Ghairi'),
+              ),
+              FilledButton(
+                onPressed: confirmed && scopeController.text.trim().isNotEmpty
+                    ? () => Navigator.pop(dialogContext, {
+                          'scope': scopeController.text.trim(),
+                          'confirmed': true,
+                        })
+                    : null,
+                child: const Text('Thibitisha scope'),
+              ),
+            ],
+          ),
+        ),
+      );
+      scopeController.dispose();
+      if (approval == null) {
+        throw Exception('Port scan imeghairiwa; hakuna scan iliyofanyika.');
+      }
+      authorizedScope = approval['scope']?.toString();
+      authorizationConfirmed = approval['confirmed'] == true;
+    }
     // Six bounded tool actions, followed by one final synthesis turn.
     for (var round = 0; round < 7; round++) {
       final deviceToolsAvailable = round < 6;
@@ -539,6 +604,8 @@ $domSnapshot
         'model': _resolveModelForTask(prompt),
         'deviceToolsAvailable': deviceToolsAvailable,
         'browserToolsAvailable': round < 6,
+        if (authorizedScope != null) 'authorizedScope': authorizedScope,
+        'authorizationConfirmed': authorizationConfirmed,
         'toolResults': toolResults,
       })));
       final response = await request.close().timeout(const Duration(seconds: 110));
