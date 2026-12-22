@@ -203,25 +203,42 @@ class _BrowserPageState extends State<BrowserPage> {
       }
       if(!mounted)return;
       if(actions.isEmpty){setState(()=>planNotice=decoded['explanation']?.toString()??'Hakuna DOM action iliyopendekezwa.');return;}
-      setState(()=>planning=false);
-      final descriptions=actions.asMap().entries.map((e){
-        final a=e.value, id=a['element_id']?.toString()??'';
-        final kind=a['type'];
-        final detail=kind=='type'?'andika kwenye field #'+id:kind=='select'?'chagua kwenye field #'+id:kind=='scroll'?'scroll':kind=='extract'?'soma element #'+id:kind=='submit'?'wasilisha form #'+id:'click element #'+id;
-        return (e.key+1).toString()+'. '+detail;
-      }).join('\n');
-      final approved=await showDialog<bool>(
-        context:context,
-        builder:(context)=>AlertDialog(
-          title:const Text('Kagua Browser Agent actions'),
-          content:Text('Kazi: '+task+'\n\n'+descriptions+'\n\nPassword/OTP fields hazisomwi. Kila hatua inakaguliwa kabla ya kuendeshwa; malipo, ununuzi, kufuta akaunti au vitendo vya hatari vimezuiwa.'),
-          actions:[
-            TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Ghairi')),
-            FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Idhinisha')),
-          ],
-        ),
-      );
-      if(approved!=true||!mounted)return;
+      final elementMap = <int, Map<String,dynamic>>{};
+      final rawElements = snapshot['elements'];
+      if (rawElements is List) {
+        for (final item in rawElements.whereType<Map>()) {
+          final element = Map<String,dynamic>.from(item);
+          final id = element['id'];
+          if (id is int) elementMap[id] = element;
+        }
+      }
+      final requiresConfirmation = actions.any((action) {
+        if (action['type'] == 'submit') return true;
+        if (action['type'] != 'click') return false;
+        final element = elementMap[action['element_id']];
+        return element == null || element['tag'] != 'a' || element['blocked'] == true;
+      });
+      if (requiresConfirmation) {
+        setState(()=>planning=false);
+        final descriptions=actions.asMap().entries.map((e){
+          final a=e.value, id=a['element_id']?.toString()??'';
+          final kind=a['type'];
+          final detail=kind=='type'?'andika kwenye field #'+id:kind=='select'?'chagua kwenye field #'+id:kind=='scroll'?'scroll':kind=='extract'?'soma element #'+id:kind=='submit'?'wasilisha form #'+id:'click element #'+id;
+          return (e.key+1).toString()+'. '+detail;
+        }).join('\\n');
+        final approved=await showDialog<bool>(
+          context:context,
+          builder:(context)=>AlertDialog(
+            title:const Text('Thibitisha hatua za Browser'),
+            content:Text('Kazi: '+task+'\\n\\n'+descriptions+'\\n\\nKusoma, kutafuta, kuandika kwenye sehemu za kawaida, kuscroll na kufungua link salama hufanyika moja kwa moja. Vitendo vya kutuma au kubadilisha taarifa vinahitaji idhini yako. Password/OTP fields na malipo haviguswi.'),
+            actions:[
+              TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Ghairi')),
+              FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Idhinisha')),
+            ],
+          ),
+        );
+        if(approved!=true||!mounted)return;
+      }
       setState(()=>planning=true);
       final results=<String>[];
       for(final action in actions){results.add(await _runDomAction(action));}
