@@ -70,7 +70,7 @@ class ConnectorsPage extends StatelessWidget {
             iconColor: const Color(0xFF53D18C),
             title: 'WhatsApp Linked Device',
             subtitle:
-                'Hii ni akaunti yako ya kawaida kupitia WhatsApp Linked Devices. Fungua ukurasa wa QR pairing, scan ndani ya WhatsApp, kisha chagua makundi uliyopo. Group actions zinahitaji approval na uthibitisho wa admin.',
+                'Hii ni akaunti yako ya kawaida kupitia WhatsApp Linked Devices. Fungua ukurasa wa QR pairing, scan ndani ya WhatsApp, kisha chagua makundi uliyopo. Vitendo vya group vinahitaji uthibitisho wako na akaunti yako iwe na ruhusa za admin wa group.',
             status: 'Live QR pairing • encrypted session • reconnect',
             buttonText: 'Fungua WhatsApp Agent',
             onTap: () => Navigator.of(context).push(MaterialPageRoute(
@@ -111,7 +111,7 @@ class ConnectorsPage extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           const Text(
-            'Telegram account session iliyopo kwenye website ya ETUZA HUB ndiyo inatumiwa hapa pia. Ukichagua Disconnect, Telegram itaondolewa pia kwenye ETUZA HUB na Telegram channel imports zitasimama. WhatsApp QR pairing inaweza kutumia Vercel WebSocket; kwa Hobby kila connection ina maximum duration ya dakika 5, kwa hiyo client itahitaji reconnect na auth state iliyosimbwa ihifadhiwe kwa usalama.',
+            'Telegram ya ETUZA AI ina session yake binafsi; ku-disconnect hapa hakuondoi session ya ETUZA HUB wala kusimamisha channel imports. WhatsApp inaunganishwa kama Linked Device kwa QR na hujaribu kujiunganisha tena session ya app inapokatika.',
             style: TextStyle(
                 color: Colors.white54, fontSize: 11, height: 1.45),
           ),
