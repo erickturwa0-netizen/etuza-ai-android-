@@ -112,15 +112,15 @@ jobs:
               tag = release.get('tag_name', '')
               asset = next((a for a in release.get('assets', []) if a.get('name') == 'app-release.apk'), None)
               if asset and tag:
-                  print(f"{tag}\\t{asset['browser_download_url']}")
+              print(f"{tag}\t{asset['browser_download_url']}")
                   count += 1
                   if count == 3:
                       break
           PY
 
-          while IFS=$'\\t' read -r BASE_TAG BASE_URL; do
+          while IFS=$'\t' read -r BASE_TAG BASE_URL; do
             [ -n "$BASE_TAG" ] || continue
-            SAFE_TAG="${BASE_TAG//\\//-}"
+            SAFE_TAG="$BASE_TAG"
             BASE_APK="/tmp/etuza-base-${SAFE_TAG}.apk"
             OUTPUT="build/app/outputs/flutter-apk/app-release-delta-from-${SAFE_TAG}.etp"
             echo "Creating delta from installed release ${BASE_TAG}"
