@@ -214,7 +214,7 @@ class _ChatPageState extends State<ChatPage> {
     var session = Supabase.instance.client.auth.currentSession;
     if (session == null) session = (await Supabase.instance.client.auth.signInAnonymously()).session;
     if (session == null) throw Exception('Imeshindikana kuanzisha session.');
-    final prompt = 'Soma ukurasa huu wa tovuti na ujibu ombi la mtumiaji kwa kutumia taarifa zilizo ndani yake. Taja kama taarifa haipo.\n\nMAUDHUI YA UKURASA:\n${pageText.substring(0, pageText.length > 12000 ? 12000 : pageText.length)}';
+    final prompt = 'Soma ukurasa huu wa tovuti na ujibu ombi la mtumiaji kwa kutumia taarifa zilizo ndani yake. Taja kama taarifa haipo.\n\nMAUDHUI YA UKURASA:\n${pageText.substring(0, pageText.length > 18000 ? 18000 : pageText.length)}';
     final result = await RustAi.send(session.accessToken, prompt, _resolveModelForTask(prompt));
     if (result['success'] != true) throw Exception(result['error'] ?? 'AI haijajibu.');
     return result['reply']?.toString() ?? '';
