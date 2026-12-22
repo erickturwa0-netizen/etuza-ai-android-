@@ -351,11 +351,11 @@ class _BrowserPageState extends State<BrowserPage> {
           const makePage = (doc, url) => ({
             url,
             title: doc.title || '',
-            headings: [...doc.querySelectorAll('h1,h2,h3')].slice(0, 18)
+            headings: [...doc.querySelectorAll('h1,h2,h3')].slice(0, 4)
               .map(h => clean(h.innerText || h.textContent)).filter(Boolean),
             links: [...doc.querySelectorAll('a[href]')].slice(0, 80)
               .map(a => normalize(a.href)).filter(Boolean),
-            text: clean(doc.body?.innerText || doc.body?.textContent).slice(0, 3200)
+            text: clean(doc.body?.innerText || doc.body?.textContent).slice(0, 550)
           });
           const startUrl = location.href;
           const current = makePage(document, startUrl);
@@ -365,7 +365,7 @@ class _BrowserPageState extends State<BrowserPage> {
             if (!seen.has(raw)) { seen.add(raw); queue.push(raw); }
           }
           const pages = [current];
-          const maxPages = 24;
+          const maxPages = 16;
           while (queue.length && pages.length < maxPages) {
             const batch = queue.splice(0, Math.min(4, maxPages - pages.length));
             const results = await Promise.all(batch.map(async url => {
