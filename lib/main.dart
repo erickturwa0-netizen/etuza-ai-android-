@@ -538,6 +538,7 @@ $domSnapshot
         'prompt': prompt,
         'model': _resolveModelForTask(prompt),
         'deviceToolsAvailable': deviceToolsAvailable,
+        'browserToolsAvailable': round < 6,
         'toolResults': toolResults,
       })));
       final response = await request.close().timeout(const Duration(seconds: 110));
@@ -564,6 +565,36 @@ $domSnapshot
       final pending = result['pending_tool'];
       if (pending is! Map) return result;
       final toolName = pending['name']?.toString() ?? '';
+
+      if (toolName == 'run_browser_task') {
+        final browserTask = pending['task']?.toString().trim() ?? prompt;
+        if (round >= 6 || browserTask.isEmpty) {
+          throw Exception('Browser tool haipatikani au task haipo.');
+        }
+        if (mounted) setState(() => agentStage = 'Browser Agent inafungua ukurasa na kutekeleza...');
+        final browserResult = await Navigator.of(context).push<String>(
+          MaterialPageRoute<String>(builder: (_) => BrowserPage(
+            onAskAi: _askBrowserAi,
+            onPlanBrowserActions: _planBrowserActions,
+            initialTask: browserTask,
+            initialUrl: _browserUrlFromPrompt(browserTask),
+          )),
+        );
+        toolResults.add({
+          'tool': 'run_browser_task',
+          'task': browserTask,
+          'reason': pending['reason']?.toString() ?? '',
+          'success': browserResult?.trim().isNotEmpty == true,
+          'stdout': browserResult?.trim().isNotEmpty == true
+              ? browserResult!.trim().substring(0, browserResult.length > 7000 ? 7000 : browserResult.length)
+              : '',
+          'stderr': browserResult?.trim().isNotEmpty == true
+              ? ''
+              : 'Browser imefungwa kabla ya kurudisha matokeo.',
+        });
+        continue;
+      }
+
       if (toolName != 'run_device_command' || !deviceToolsAvailable) {
         throw Exception('Agent ameomba tool ambayo haipatikani kwenye ETUZA app.');
       }
@@ -946,25 +977,7 @@ $domSnapshot
             await _runPlannedAction(messageIndex, actionIndex);
           }
         }
-      } else if (_isBrowserIntent(rawPrompt)) {
-        if (mounted) setState(() => agentStage = 'Browser Agent inatekeleza ombi lako...');
-        final browserResult = await Navigator.of(context).push<String>(
-          MaterialPageRoute<String>(builder: (_) => BrowserPage(
-            onAskAi: _askBrowserAi,
-            onPlanBrowserActions: _planBrowserActions,
-            initialTask: rawPrompt,
-            initialUrl: _browserUrlFromPrompt(rawPrompt),
-          )),
-        );
-        if (mounted) {
-          setState(() => messages.add(ChatMessage(
-            browserResult?.trim().isNotEmpty == true
-                ? browserResult!.trim()
-                : 'Browser Agent imefungwa kabla ya kurudisha matokeo.',
-            false,
-          )));
-        }
-      } else if (_shouldUseSubagents(rawPrompt)) {
+      } else if (_shouldUseSubagents(rawPrompt) && !_isBrowserIntent(rawPrompt)) {
         if (mounted) setState(() => agentStage = 'Main Supervisor anachagua Subagents...');
         final result = await _runSubagents(session.accessToken, prompt);
         if (result['success'] == false) throw Exception(result['error'] ?? 'Subagents hazijakamilisha kazi.');
@@ -1006,11 +1019,13 @@ $domSnapshot
                 .toList();
             final executed = toolCalls.where((item) => item['success'] == true).length;
             final deviceCalls = toolCalls.where((item) => item['tool'] == 'run_device_command').length;
+            final browserCalls = toolCalls.where((item) => item['tool'] == 'run_browser_task').length;
             final pythonCalls = toolCalls.where((item) => item['tool'] == 'run_python').length;
             final toolSummary = toolCalls.isEmpty
                 ? ''
                 : '\\n\\nTools: ${executed}/${toolCalls.length} zimefanikiwa' +
                     (deviceCalls > 0 ? ' • Android commands: ${deviceCalls}' : '') +
+                    (browserCalls > 0 ? ' • Browser tasks: ${browserCalls}' : '') +
                     (pythonCalls > 0 ? ' • Python sandbox: ${pythonCalls}' : '') + '.';
             final reply = (result['reply']?.toString() ?? '') + toolSummary;
             if (mounted) setState(() => messages.add(ChatMessage(reply, false)));
