@@ -389,16 +389,16 @@ $domSnapshot
   bool _isBrowserIntent(String prompt) {
     final value = prompt.toLowerCase();
     final hasNavigationVerb = RegExp(
-      r'\b(open|fungua|nenda|tembelea|ingia|visit|browse|navigate|tumia browser|tafuta kwenye website)\\b',
+      r'\b(open|fungua|nenda|tembelea|ingia|visit|browse|navigate|tumia browser|tafuta kwenye website)\b',
     ).hasMatch(value);
-    final hasWebsiteTarget = RegExp(r'\b(website|web site|site|browser|http|www\.)\\b').hasMatch(value) ||
+    final hasWebsiteTarget = RegExp(r'\b(website|web site|site|browser|http|www\.)\b').hasMatch(value) ||
         RegExp(r'(https?://)?[a-z0-9-]+\.[a-z]{2,}').hasMatch(value);
     return hasNavigationVerb && hasWebsiteTarget;
   }
 
   String? _extractBrowserUrl(String prompt) {
     final match = RegExp(
-      r'((?:https?://)?(?:www\.)?[a-z0-9][a-z0-9.-]*\.[a-z]{2,}(?:/[^\\s]*)?)',
+      r'((?:https?://)?(?:www\.)?[a-z0-9][a-z0-9.-]*\.[a-z]{2,}(?:/[^\s]*)?)',
       caseSensitive: false,
     ).firstMatch(prompt);
     if (match == null) return null;
