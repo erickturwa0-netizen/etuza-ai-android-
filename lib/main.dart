@@ -813,17 +813,33 @@ $domSnapshot
             ));
           });
         }
+        // Execute read-only inbox/account queries automatically. The messaging
+        // gateway independently validates every operation; write actions keep
+        // their explicit confirmation prompt in _runPlannedAction.
+        final messageIndex = messages.length - 1;
+        for (var actionIndex = 0; actionIndex < actions.length; actionIndex += 1) {
+          final action = actions[actionIndex];
+          final platform = action['platform']?.toString();
+          if ((platform == 'whatsapp' || platform == 'telegram') &&
+              action['requiresConfirmation'] != true) {
+            await _runPlannedAction(messageIndex, actionIndex);
+          }
+        }
       } else if (_isBrowserIntent(rawPrompt)) {
-        if (mounted) setState(() => agentStage = 'Ninafungua Browser Agent na kuandaa kazi...');
-        if (mounted) {
-          await Navigator.of(context).push(MaterialPageRoute(builder: (_) => BrowserPage(
+        if (mounted) setState(() => agentStage = 'Browser Agent inatekeleza ombi lako...');
+        final browserResult = await Navigator.of(context).push<String>(
+          MaterialPageRoute<String>(builder: (_) => BrowserPage(
             onAskAi: _askBrowserAi,
             onPlanBrowserActions: _planBrowserActions,
             initialTask: rawPrompt,
             initialUrl: _browserUrlFromPrompt(rawPrompt),
-          )));
-          if (mounted) setState(() => messages.add(ChatMessage(
-            'Browser Agent imefunguliwa kwa ombi lako. Inaweza kusoma ukurasa, kukagua DOM, kutafuta links na kufanya hatua salama zinazoonekana. Vitendo vya kutuma/kuchapisha/kulipa au kubadilisha data vinahitaji idhini tofauti.',
+          )),
+        );
+        if (mounted) {
+          setState(() => messages.add(ChatMessage(
+            browserResult?.trim().isNotEmpty == true
+                ? browserResult!.trim()
+                : 'Browser Agent imefungwa kabla ya kurudisha matokeo.',
             false,
           )));
         }
