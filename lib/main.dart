@@ -537,6 +537,11 @@ $domSnapshot
         final name = item['name']?.toString() ?? item['id']?.toString() ?? 'Agent';
         final answer = item['answer']?.toString() ?? item['error']?.toString() ?? '';
         buffer.writeln('- ' + name + ': ' + (answer.length > 900 ? answer.substring(0, 900) + '…' : answer));
+        final toolCalls = (item['tool_calls'] as List? ?? []).whereType<Map>().toList();
+        if (toolCalls.isNotEmpty) {
+          final succeeded = toolCalls.where((call) => call['success'] == true).length;
+          buffer.writeln('  Backend sandbox tools: ' + succeeded.toString() + '/' + toolCalls.length.toString());
+        }
       }
     }
     return buffer.toString().trim().isEmpty ? 'Subagents zimekamilisha kazi.' : buffer.toString().trim();
