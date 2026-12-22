@@ -208,7 +208,7 @@ class _BrowserPageState extends State<BrowserPage> {
     var stop = false;
     var plannerExplanation = '';
     try {
-      for (var round = 0; round < 8 && !stop && progress.length < 24; round += 1) {
+      for (var round = 0; round < 24 && !stop && progress.length < 24; round += 1) {
         await _waitForPageReady();
         final snapshot = await _domSnapshot();
         final continuation = [
@@ -229,7 +229,7 @@ class _BrowserPageState extends State<BrowserPage> {
         final actions = (decoded['actions'] as List)
             .whereType<Map>()
             .map((value) => Map<String, dynamic>.from(value))
-            .take(6)
+            .take(1)
             .toList();
         const allowed = {'click', 'type', 'select', 'scroll', 'extract'};
         if (actions.isEmpty) {
@@ -279,7 +279,7 @@ class _BrowserPageState extends State<BrowserPage> {
       await _waitForPageReady();
       final finalSnapshot = await _domSnapshot();
       final fullPageText = finalSnapshot['pageText']?.toString() ?? '';
-      final pageText = fullPageText.substring(0, fullPageText.length.clamp(0, 10000));
+      final pageText = fullPageText.length > 10000 ? fullPageText.substring(0, 10000) : fullPageText;
       final reportInput = [
         'OMBI LA MTUMIAJI:\n$task',
         'URL YA MWISHO: ' + (finalSnapshot['url']?.toString() ?? ''),
@@ -377,7 +377,8 @@ class _BrowserPageState extends State<BrowserPage> {
                   headers: { 'Accept': 'text/html,application/xhtml+xml' }
                 });
                 if (!response.ok) return { url, error: 'HTTP ' + response.status, links: [] };
-                const finalUrl = normalize(response.url || url) || url;
+                const finalUrl = normalize(response.url || url);
+                if (!finalUrl) return { url, error: 'Cross-origin redirect blocked', links: [] };
                 const html = await response.text();
                 const doc = new DOMParser().parseFromString(html, 'text/html');
                 return makePage(doc, finalUrl);
