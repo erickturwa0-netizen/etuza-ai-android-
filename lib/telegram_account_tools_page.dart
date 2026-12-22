@@ -49,7 +49,7 @@ class _TelegramAccountToolsPageState extends State<TelegramAccountToolsPage> {
   }) async {
     final session = Supabase.instance.client.auth.currentSession;
     if (session == null) {
-      throw Exception('Ingia kwa akaunti ya admin ya ETUZA kwanza.');
+      throw Exception('Guest session haipatikani. Fungua upya ETUZA AI kisha ujaribu tena.');
     }
     final client = HttpClient();
     try {
