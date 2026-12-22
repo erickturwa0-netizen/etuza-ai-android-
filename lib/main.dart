@@ -529,7 +529,7 @@ $domSnapshot
     String? authorizedScope;
     var authorizationConfirmed = false;
     final needsPortScan = RegExp(
-      r'port\\s*scan|nmap|scan\\s+ports|tcp\\s+scan',
+      r'port\s*scan|nmap|scan\s+ports|tcp\s+scan',
       caseSensitive: false,
     ).hasMatch(prompt);
     if (needsPortScan) {
