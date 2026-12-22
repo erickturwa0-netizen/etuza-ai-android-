@@ -468,7 +468,7 @@ $domSnapshot
       if (approval == null) throw Exception('Cybersecurity task imeghairiwa kwa sababu scope haikuthibitishwa.');
       authorizedScope = approval['scope']?.toString();
     }
-    final request = await attachmentHttp.postUrl(Uri.parse(aiGateway));
+    final request = await attachmentHttp.postUrl(Uri.parse('https://etuza-tunnel-plus-web.vercel.app/api/ai-chat'));
     request.headers.set(HttpHeaders.authorizationHeader, 'Bearer ' + token);
     request.headers.contentType = ContentType.json;
     request.headers.set(HttpHeaders.acceptHeader, 'application/json');
