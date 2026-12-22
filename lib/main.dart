@@ -1024,7 +1024,7 @@ $domSnapshot
             final pythonCalls = toolCalls.where((item) => item['tool'] == 'run_python').length;
             final toolSummary = toolCalls.isEmpty
                 ? ''
-                : '\n\nTools: \${executed}/\${toolCalls.length} zimefanikiwa' +
+                : '\n\nTools: ${executed}/${toolCalls.length} zimefanikiwa' +
                     (deviceCalls > 0 ? ' • Android commands: ${deviceCalls}' : '') +
                     (browserCalls > 0 ? ' • Browser tasks: ${browserCalls}' : '') +
                     (pythonCalls > 0 ? ' • Python sandbox: ${pythonCalls}' : '') + '.';
