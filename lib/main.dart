@@ -490,7 +490,7 @@ $domSnapshot
   }
 
   bool _deviceCommandNeedsConfirmation(String command) {
-    final pieces = command.trim().split(RegExp(r'\\s+'));
+    final pieces = command.trim().split(RegExp(r'\s+'));
     final first = pieces.isEmpty ? '' : pieces.first;
     final binary = first.split('/').last;
     return const {'mkdir', 'touch', 'cp', 'mv', 'rm'}.contains(binary);
@@ -503,8 +503,8 @@ $domSnapshot
         title: const Text('Thibitisha amri ya Android'),
         content: SelectableText(
           'Sababu: ' + (reason.isEmpty ? 'ETUZA AI inaomba kubadilisha mafaili.' : reason) +
-          '\\n\\nCommand: ' + command +
-          '\\n\\nCommand itafanya kazi ndani ya ETUZA agent workspace pekee. Hakuna root au access ya app nyingine.',
+          '\n\nCommand: ' + command +
+          '\n\nCommand itafanya kazi ndani ya ETUZA agent workspace pekee. Hakuna root au access ya app nyingine.',
         ),
         actions: [
           TextButton(
