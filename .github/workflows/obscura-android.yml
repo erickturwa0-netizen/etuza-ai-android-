@@ -10,6 +10,16 @@ on:
 permissions:
   contents: read
 jobs:
+  flutter-validation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter pub get
+      - name: Analyze Flutter integration
+        run: flutter analyze --no-fatal-infos
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -30,7 +40,7 @@ jobs:
         run: cargo build --manifest-path rust/etuza_obscura/Cargo.toml --release --target aarch64-linux-android
       - name: Verify Android ELF loader and TLS alignment
         run: |
-          BIN=rust/target/aarch64-linux-android/release/libetuza_obscura.so
+          BIN=rust/etuza_obscura/target/aarch64-linux-android/release/libetuza_obscura.so
           test -s "$BIN"
           llvm-readelf -lW "$BIN" | tee /tmp/obscura-elf.txt
           grep -q '/system/bin/linker64' /tmp/obscura-elf.txt
@@ -38,5 +48,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: obscura-rust-android-arm64-experimental
-          path: rust/target/aarch64-linux-android/release/libetuza_obscura.so
+          path: rust/etuza_obscura/target/aarch64-linux-android/release/libetuza_obscura.so
           if-no-files-found: error
