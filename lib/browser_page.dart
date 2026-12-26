@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+import 'obscura_browser_service.dart';
+
 class BrowserPage extends StatefulWidget {
   const BrowserPage({super.key, required this.onAskAi, required this.onPlanBrowserActions, this.initialTask, this.initialUrl});
   final String? initialTask;
@@ -26,6 +28,10 @@ class _BrowserPageState extends State<BrowserPage> {
   bool askingAi = false;
   String? aiReply;
   bool _initialTaskStarted = false;
+  final ObscuraBrowserService _obscura = ObscuraBrowserService();
+  late Future<bool> _obscuraReady;
+  bool _obscuraActive = false;
+  String _engineLabel = 'WebView fallback';
 
   @override
   void initState() {
@@ -53,7 +59,47 @@ class _BrowserPageState extends State<BrowserPage> {
           }
         },
       ))
-      ..loadRequest(Uri.parse(widget.initialUrl?.trim().isNotEmpty == true ? widget.initialUrl!.trim() : (widget.initialTask?.trim().isNotEmpty == true ? Uri.https('www.google.com', '/search', {'q': widget.initialTask!.trim()}).toString() : 'https://www.google.com')));
+      ..loadRequest(Uri.parse(_initialUrl()));
+    _obscuraReady = _startObscura(_initialUrl());
+  }
+
+  String _initialUrl() {
+    if (widget.initialUrl?.trim().isNotEmpty == true) return widget.initialUrl!.trim();
+    if (widget.initialTask?.trim().isNotEmpty == true) {
+      return Uri.https('www.google.com', '/search', {'q': widget.initialTask!.trim()}).toString();
+    }
+    return 'https://www.google.com';
+  }
+
+  Future<bool> _startObscura(String url) async {
+    try {
+      final result = await _obscura.navigate(url);
+      final active = result['success'] == true;
+      if (mounted) {
+        setState(() {
+          _obscuraActive = active;
+          _engineLabel = active ? 'Obscura Rust' : 'WebView fallback';
+        });
+      }
+      return active;
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _obscuraActive = false;
+          _engineLabel = 'WebView fallback';
+        });
+      }
+      return false;
+    }
+  }
+
+  void _disableObscura(String reason) {
+    if (!mounted) return;
+    setState(() {
+      _obscuraActive = false;
+      _engineLabel = 'WebView fallback';
+      planNotice = reason;
+    });
   }
 
   @override
@@ -77,6 +123,15 @@ class _BrowserPageState extends State<BrowserPage> {
     }
     FocusScope.of(context).unfocus();
     setState(() { loading = true; pageError = null; aiReply = null; });
+    final available = await _obscuraReady;
+    if (available && _obscuraActive) {
+      final result = await _obscura.navigate(uri.toString());
+      if (result['success'] == true) {
+        await controller.loadRequest(uri);
+        return;
+      }
+      _disableObscura('Obscura haikuweza kufungua ukurasa huu; WebView imechukua nafasi.');
+    }
     await controller.loadRequest(uri);
   }
 
@@ -84,10 +139,25 @@ class _BrowserPageState extends State<BrowserPage> {
     if (askingAi) return;
     setState(() { askingAi = true; aiReply = null; });
     try {
-      final raw = await controller.runJavaScriptReturningResult(
-        "document.body ? document.body.innerText : ''",
-      );
-      var pageText = raw.toString();
+      String pageText;
+      if (_obscuraActive) {
+        final response = await _obscura.snapshot();
+        final snapshot = response['snapshot'];
+        if (response['success'] == true && snapshot is Map) {
+          pageText = snapshot['pageText']?.toString() ?? '';
+        } else {
+          _disableObscura('Obscura imeshindwa kusoma ukurasa; WebView fallback inatumika.');
+          final raw = await controller.runJavaScriptReturningResult(
+            "document.body ? document.body.innerText : ''",
+          );
+          pageText = raw.toString();
+        }
+      } else {
+        final raw = await controller.runJavaScriptReturningResult(
+          "document.body ? document.body.innerText : ''",
+        );
+        pageText = raw.toString();
+      }
       try {
         final decoded = jsonDecode(pageText);
         if (decoded is String) pageText = decoded;
@@ -104,6 +174,14 @@ class _BrowserPageState extends State<BrowserPage> {
 
 
   Future<Map<String, dynamic>> _domSnapshot() async {
+    if (_obscuraActive) {
+      final response = await _obscura.snapshot();
+      final snapshot = response['snapshot'];
+      if (response['success'] == true && snapshot is Map) {
+        return Map<String, dynamic>.from(snapshot);
+      }
+      _disableObscura('Obscura imeshindwa kuchukua DOM snapshot; Browser Agent itaendelea kwa WebView.');
+    }
     const script = r"""
       (() => {
         const visible = el => {
@@ -131,6 +209,29 @@ class _BrowserPageState extends State<BrowserPage> {
   }
 
   Future<String> _runDomAction(Map<String,dynamic> action) async {
+    if (_obscuraActive) {
+      final response = await _obscura.action(action);
+      if (response['success'] == true) {
+        final snapshot = response['snapshot'];
+        if (snapshot is Map && mounted) {
+          final nextUrl = snapshot['url']?.toString();
+          if (nextUrl != null && nextUrl.startsWith('http')) {
+            address.text = nextUrl;
+            final visibleUrl = await controller.currentUrl();
+            if (visibleUrl != nextUrl) {
+              await controller.loadRequest(Uri.parse(nextUrl));
+            }
+          }
+        }
+        return response['result']?.toString() ?? 'Action imekamilika';
+      }
+      final error = response['error']?.toString() ?? 'Obscura action failed';
+      if (error.toLowerCase().contains('imezuiwa') || error.toLowerCase().contains('blocked')) {
+        throw Exception(error);
+      }
+      _disableObscura('Obscura imeshindwa wakati wa action. WebView fallback imewashwa; rudia ombi hili.');
+      throw Exception('Obscura imezima huduma kwa usalama. Fallback ya WebView iko tayari; anzisha upya ombi.');
+    }
     if(action['type']=='scroll') {
       final direction=action['direction']=='up'?-1:1;
       final raw=action['amount'];
@@ -469,7 +570,7 @@ class _BrowserPageState extends State<BrowserPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('ETUZA Browser', style: TextStyle(fontWeight: FontWeight.bold)),
+      title: Text('ETUZA Browser • $_engineLabel', style: const TextStyle(fontWeight: FontWeight.bold)),
       actions: [
         IconButton(tooltip: 'Back', onPressed: () async { if (await controller.canGoBack()) controller.goBack(); }, icon: const Icon(Icons.arrow_back)),
         IconButton(tooltip: 'Forward', onPressed: () async { if (await controller.canGoForward()) controller.goForward(); }, icon: const Icon(Icons.arrow_forward)),
