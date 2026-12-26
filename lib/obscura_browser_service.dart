@@ -42,19 +42,8 @@ class ObscuraBrowserService {
   }
 
   static Map<String, dynamic> _callNative(String request) {
-    DynamicLibrary library;
     try {
-      library = DynamicLibrary.open('libetuza_obscura.so');
-    } catch (error) {
-      return {
-        'success': false,
-        'engine': 'webview-fallback',
-        'error': 'OBSCURA_NOT_AVAILABLE',
-        'details': error.toString(),
-      };
-    }
-
-    try {
+      final library = DynamicLibrary.open('libetuza_obscura.so');
       final call = library.lookupFunction<_NativeObscuraCommand, _DartObscuraCommand>(
         'etuza_obscura_command',
       );
@@ -65,27 +54,21 @@ class ObscuraBrowserService {
       Pointer<Utf8> output = nullptr;
       try {
         output = call(input);
-      if (output == nullptr) {
+        if (output == nullptr) {
+          return {
+            'success': false,
+            'engine': 'webview-fallback',
+            'error': 'OBSCURA_EMPTY_NATIVE_RESPONSE',
+          };
+        }
+        final decoded = jsonDecode(output.toDartString());
+        if (decoded is Map<String, dynamic>) return decoded;
         return {
           'success': false,
-          'engine': 'obscura-rust',
-          'error': 'Obscura returned an empty native response.',
+          'engine': 'webview-fallback',
+          'error': 'OBSCURA_INVALID_NATIVE_RESPONSE',
         };
-      }
-      final decoded = jsonDecode(output.toDartString());
-      if (decoded is Map<String, dynamic>) return decoded;
-      return {
-        'success': false,
-        'engine': 'obscura-rust',
-        'error': 'Obscura returned an invalid response format.',
-      };
-    } catch (error) {
-      return {
-        'success': false,
-        'engine': 'obscura-rust',
-        'error': error.toString(),
-      };
-    } finally {
+      } finally {
         if (output != nullptr) free(output);
         calloc.free(input);
       }
@@ -93,7 +76,7 @@ class ObscuraBrowserService {
       return {
         'success': false,
         'engine': 'webview-fallback',
-        'error': 'OBSCURA_NATIVE_SYMBOL_UNAVAILABLE',
+        'error': 'OBSCURA_NATIVE_UNAVAILABLE',
         'details': error.toString(),
       };
     }
