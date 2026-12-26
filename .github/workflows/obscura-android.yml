@@ -39,12 +39,21 @@ jobs:
       - name: Build embedded Obscura shared library
         run: cargo build --manifest-path rust/etuza_obscura/Cargo.toml --release --target aarch64-linux-android
       - name: Verify Android ELF loader and TLS alignment
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
         run: |
           BIN=rust/etuza_obscura/target/aarch64-linux-android/release/libetuza_obscura.so
+          READELF="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
           test -s "$BIN"
-          llvm-readelf -lW "$BIN" | tee /tmp/obscura-elf.txt
+          "$READELF" -lW "$BIN" | tee /tmp/obscura-elf.txt
           grep -q '/system/bin/linker64' /tmp/obscura-elf.txt
-          grep -Eq 'TLS +.*0x40$' /tmp/obscura-elf.txt
+          grep -Eq 'TLS +.*0x40
+      - uses: actions/upload-artifact@v4
+        with:
+          name: obscura-rust-android-arm64-experimental
+          path: rust/etuza_obscura/target/aarch64-linux-android/release/libetuza_obscura.so
+          if-no-files-found: error
+ /tmp/obscura-elf.txt
       - uses: actions/upload-artifact@v4
         with:
           name: obscura-rust-android-arm64-experimental
