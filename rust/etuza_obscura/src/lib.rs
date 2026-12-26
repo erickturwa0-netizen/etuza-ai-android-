@@ -295,14 +295,14 @@ async fn execute_action(page: &mut Page, request: &Value) -> Result<String, Stri
           const setter = Object.getOwnPropertyDescriptor(proto,'value')?.set;
           if (!setter) return 'FAILED';
           setter.call(el,p.text);
-          el.dispatchEvent(new Event('input',{bubbles:true}));
-          el.dispatchEvent(new Event('change',{bubbles:true}));
+          el.dispatchEvent(new Event('input',{{bubbles:true}}));
+          el.dispatchEvent(new Event('change',{{bubbles:true}}));
           return 'TYPED';
         }}
         if (p.type === 'select') {{
           if (tag !== 'select' || ![...el.options].some(o => o.value === p.value)) return 'WRONG_OPTION';
           el.value = p.value;
-          el.dispatchEvent(new Event('change',{bubbles:true}));
+          el.dispatchEvent(new Event('change',{{bubbles:true}}));
           return 'SELECTED';
         }}
         if (p.type === 'extract') return (el.innerText || '').slice(0,2000);
