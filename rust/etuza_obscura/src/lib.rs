@@ -71,6 +71,16 @@ fn worker_loop(receiver: Receiver<EngineJob>) {
     }
 }
 
+#[cfg(not(target_os = "android"))]
+fn worker_loop(receiver: Receiver<EngineJob>) {
+    while let Ok(job) = receiver.recv() {
+        let response = error_json(
+            "The embedded Obscura engine is packaged only for supported Android ARM64 devices.".to_string()
+        ).to_string();
+        let _ = job.response.send(response);
+    }
+}
+
 #[cfg(target_os = "android")]
 async fn handle_request(
     raw: &str,
