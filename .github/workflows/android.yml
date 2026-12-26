@@ -24,6 +24,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android, armv7-linux-androideabi, x86_64-linux-android
+      - uses: nttld/setup-ndk@v1
+        id: obscura-ndk
+        with:
+          ndk-version: r27c
       - uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
@@ -61,6 +65,16 @@ jobs:
       - name: Build Rust native libraries
         working-directory: rust/etuza_ai_core
         run: cargo ndk -t armeabi-v7a -t arm64-v8a -t x86_64 -o ../../android/app/src/main/jniLibs build --release
+      - name: Prepare embedded Obscura Android ARM64 dependencies
+        env:
+          ANDROID_NDK_HOME: ${{ steps.obscura-ndk.outputs.ndk-path }}
+        run: bash scripts/prepare_obscura_android.sh
+      - name: Build embedded Obscura Rust engine
+        run: cargo build --manifest-path rust/etuza_obscura/Cargo.toml --release --target aarch64-linux-android
+      - name: Package Obscura for ARM64 APKs
+        run: |
+          mkdir -p android/app/src/main/jniLibs/arm64-v8a
+          install -m 755 rust/etuza_obscura/target/aarch64-linux-android/release/libetuza_obscura.so android/app/src/main/jniLibs/arm64-v8a/libetuza_obscura.so
       - run: flutter pub get
       - name: Analyze Dart code (fail on errors and warnings, allow informational lints)
         run: flutter analyze --no-fatal-infos
