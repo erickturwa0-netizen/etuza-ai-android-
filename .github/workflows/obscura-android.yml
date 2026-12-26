@@ -44,12 +44,12 @@ jobs:
         id: ndk
         with:
           ndk-version: r27c
-      - name: Check host FFI bridge
-        run: cargo check --manifest-path rust/etuza_obscura/Cargo.toml
       - name: Prepare pinned Obscura Android dependencies
         env:
           ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
         run: bash scripts/prepare_obscura_android.sh
+      - name: Check host FFI bridge
+        run: cargo check --manifest-path rust/etuza_obscura/Cargo.toml
       - name: Build embedded Obscura shared library
         run: cargo build --manifest-path rust/etuza_obscura/Cargo.toml --release --target aarch64-linux-android
       - name: Verify Android ELF loader and TLS alignment
