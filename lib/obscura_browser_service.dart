@@ -54,16 +54,17 @@ class ObscuraBrowserService {
       };
     }
 
-    final call = library.lookupFunction<_NativeObscuraCommand, _DartObscuraCommand>(
-      'etuza_obscura_command',
-    );
-    final free = library.lookupFunction<_NativeObscuraFree, _DartObscuraFree>(
-      'etuza_obscura_free',
-    );
-    final input = request.toNativeUtf8(allocator: calloc);
-    Pointer<Utf8> output = nullptr;
     try {
-      output = call(input);
+      final call = library.lookupFunction<_NativeObscuraCommand, _DartObscuraCommand>(
+        'etuza_obscura_command',
+      );
+      final free = library.lookupFunction<_NativeObscuraFree, _DartObscuraFree>(
+        'etuza_obscura_free',
+      );
+      final input = request.toNativeUtf8(allocator: calloc);
+      Pointer<Utf8> output = nullptr;
+      try {
+        output = call(input);
       if (output == nullptr) {
         return {
           'success': false,
@@ -85,8 +86,16 @@ class ObscuraBrowserService {
         'error': error.toString(),
       };
     } finally {
-      if (output != nullptr) free(output);
-      calloc.free(input);
+        if (output != nullptr) free(output);
+        calloc.free(input);
+      }
+    } catch (error) {
+      return {
+        'success': false,
+        'engine': 'webview-fallback',
+        'error': 'OBSCURA_NATIVE_SYMBOL_UNAVAILABLE',
+        'details': error.toString(),
+      };
     }
   }
 }
