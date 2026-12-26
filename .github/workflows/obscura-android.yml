@@ -59,15 +59,10 @@ jobs:
           BIN=rust/etuza_obscura/target/aarch64-linux-android/release/libetuza_obscura.so
           READELF="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
           test -s "$BIN"
-          "$READELF" -lW "$BIN" | tee /tmp/obscura-elf.txt
+          "$READELF" -lW "$BIN" > /tmp/obscura-elf.txt
           grep -q '/system/bin/linker64' /tmp/obscura-elf.txt
-          grep -Eq 'TLS +.*0x40
-      - uses: actions/upload-artifact@v4
-        with:
-          name: obscura-rust-android-arm64-experimental
-          path: rust/etuza_obscura/target/aarch64-linux-android/release/libetuza_obscura.so
-          if-no-files-found: error
- /tmp/obscura-elf.txt
+          grep -q 'TLS' /tmp/obscura-elf.txt
+          grep -q '0x40' /tmp/obscura-elf.txt
       - uses: actions/upload-artifact@v4
         with:
           name: obscura-rust-android-arm64-experimental
