@@ -139,6 +139,8 @@ class _BrowserPageState extends State<BrowserPage> {
     if (askingAi) return;
     setState(() { askingAi = true; aiReply = null; });
     try {
+      await _obscuraReady;
+      if (!mounted) return;
       String pageText;
       if (_obscuraActive) {
         final response = await _obscura.snapshot();
@@ -174,6 +176,7 @@ class _BrowserPageState extends State<BrowserPage> {
 
 
   Future<Map<String, dynamic>> _domSnapshot() async {
+    await _obscuraReady;
     if (_obscuraActive) {
       final response = await _obscura.snapshot();
       final snapshot = response['snapshot'];
@@ -308,6 +311,8 @@ class _BrowserPageState extends State<BrowserPage> {
       return;
     }
     setState(() { planning = true; planNotice = 'Browser Agent inaanza kutekeleza ombi lako...'; });
+    await _obscuraReady;
+    if (!mounted) return;
     final progress = <String>[];
     final seenActions = <String>{};
     var stop = false;
@@ -410,24 +415,15 @@ class _BrowserPageState extends State<BrowserPage> {
     if (askingAi || loading) return;
     setState(() { askingAi = true; aiReply = null; });
     try {
-      const script = r"""
-        (() => {
-          const clean = value => (value || '').replace(/\s+/g, ' ').trim();
-          const links = [...document.querySelectorAll('a[href]')].slice(0, 100).map(a => ({text: clean(a.innerText || a.getAttribute('aria-label')), url: a.href})).filter(a => a.text || a.url);
-          const headings = [...document.querySelectorAll('h1,h2,h3')].slice(0, 60).map(h => ({level: h.tagName, text: clean(h.innerText)})).filter(h => h.text);
-          const tables = [...document.querySelectorAll('table')].slice(0, 12).map(table => [...table.querySelectorAll('tr')].slice(0, 40).map(row => [...row.querySelectorAll('th,td')].map(cell => clean(cell.innerText))));
-          const meta = [...document.querySelectorAll('meta[name],meta[property]')].slice(0, 50).map(m => ({name: m.getAttribute('name') || m.getAttribute('property'), content: m.content || ''}));
-          return JSON.stringify({url: location.href, title: document.title, headings, meta, links, tables, text: clean(document.body?.innerText).slice(0, 20000)});
-        })()
-      """;
-      final raw = await controller.runJavaScriptReturningResult(script);
-      var data = raw.toString();
-      try { final decoded = jsonDecode(data); if (decoded is String) data = decoded; } catch (_) {}
-      final parsed = jsonDecode(data);
-      if (parsed is! Map) throw Exception('Scraper haikupata muundo wa ukurasa.');
-      if (mounted) setState(() => aiReply = const JsonEncoder.withIndent('  ').convert(parsed));
-    } catch (e) { if (mounted) setState(() => aiReply = 'Scraper imeshindwa: '+e.toString()); }
-    finally { if (mounted) setState(() => askingAi = false); }
+      final snapshot = await _domSnapshot();
+      if (mounted) {
+        setState(() => aiReply = const JsonEncoder.withIndent('  ').convert(snapshot));
+      }
+    } catch (e) {
+      if (mounted) setState(() => aiReply = 'Scraper imeshindwa: ' + e.toString());
+    } finally {
+      if (mounted) setState(() => askingAi = false);
+    }
   }
 
   Future<void> crawlSite() async {
