@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
@@ -104,6 +105,7 @@ class _BrowserPageState extends State<BrowserPage> {
 
   @override
   void dispose() {
+    unawaited(_obscura.close());
     address.dispose();
     taskController.dispose();
     super.dispose();
