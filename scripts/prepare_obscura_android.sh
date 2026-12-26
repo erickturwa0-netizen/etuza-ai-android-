@@ -23,7 +23,8 @@ test "$(git -C "$UPSTREAM" rev-parse HEAD)" = "8534b401898ed17b62f69bdc3d5eb186b
 
 mkdir -p "$CACHE/v8/150.4.0" "$CRATE/obscura-patches"
 V8="$CACHE/v8/150.4.0"
-BASE="https://github.com/aidant/rusty_v8/releases/download/v150.4.0"
+ANDROID_BASE="https://github.com/aidant/rusty_v8/releases/download/v150.4.0"
+HOST_BASE="https://github.com/denoland/rusty_v8/releases/download/v150.4.0"
 ANDROID_ARCHIVE="librusty_v8_simdutf_release_aarch64-linux-android.a.gz"
 HOST_ARCHIVE="librusty_v8_simdutf_release_x86_64-unknown-linux-gnu.a.gz"
 BINDING="src_binding_simdutf_release_aarch64-linux-android.rs"
@@ -31,6 +32,7 @@ BINDING="src_binding_simdutf_release_aarch64-linux-android.rs"
 download_verified() {
   local url="$1" path="$2" sha="$3"
   if [[ ! -f "$path" ]]; then
+    echo "Downloading $url -> $path"
     curl --fail --location --retry 3 --silent --show-error "$url" -o "$path"
   fi
   printf '%s  %s\n' "$sha" "$path" | sha256sum --check --status || {
@@ -40,16 +42,16 @@ download_verified() {
   }
 }
 
-download_verified "$BASE/$ANDROID_ARCHIVE" "$V8/$ANDROID_ARCHIVE" "0e2d1d8c4101cc6ff7242dd7252835e63884d2bba7e9c8c6463443ee6625fee8"
-download_verified "$BASE/$HOST_ARCHIVE" "$V8/$HOST_ARCHIVE" "f48762ca10d1f1fc605a441c5ae430ec8ce1e9e80f14d78fbc42cb878c30b476"
-download_verified "$BASE/$BINDING" "$V8/$BINDING" "7727826ae479bdb645e807239fb12d1f8e2e23de7a6cf16f5ee592690d1d8506"
+download_verified "$ANDROID_BASE/$ANDROID_ARCHIVE" "$V8/$ANDROID_ARCHIVE" "0e2d1d8c4101cc6ff7242dd7252835e63884d2bba7e9c8c6463443ee6625fee8"
+download_verified "$HOST_BASE/$HOST_ARCHIVE" "$V8/$HOST_ARCHIVE" "f48762ca10d1f1fc605a441c5ae430ec8ce1e9e80f14d78fbc42cb878c30b476"
+download_verified "$ANDROID_BASE/$BINDING" "$V8/$BINDING" "7727826ae479bdb645e807239fb12d1f8e2e23de7a6cf16f5ee592690d1d8506"
 
 SNAPSHOT_GZ="$CACHE/obscura-v0.2.6-v8-150.4.0-android-arm64.bin.gz"
 SNAPSHOT="$CACHE/obscura-v0.2.6-v8-150.4.0-android-arm64.bin"
 if [[ ! -f "$SNAPSHOT_GZ" ]]; then
-  curl --fail --location --retry 3 --silent --show-error \
-    "https://raw.githubusercontent.com/bd-loser/obscura-termux/main/snapshots/obscura-v0.2.6-v8-150.4.0-android-arm64.bin.gz" \
-    -o "$SNAPSHOT_GZ"
+  SNAPSHOT_URL="https://raw.githubusercontent.com/bd-loser/obscura-termux/main/snapshots/obscura-v0.2.6-v8-150.4.0-android-arm64.bin.gz"
+  echo "Downloading $SNAPSHOT_URL -> $SNAPSHOT_GZ"
+  curl --fail --location --retry 3 --silent --show-error "$SNAPSHOT_URL" -o "$SNAPSHOT_GZ"
 fi
 gzip --decompress --force --keep "$SNAPSHOT_GZ"
 printf '%s  %s\n' "9ba0455fa47694886a9af137bfa94098fa11e308207c35eb20d4aa3b7487c4d8" "$SNAPSHOT" | sha256sum --check --status || {
