@@ -1,6 +1,15 @@
 name: Experimental Obscura Android ARM64 build
 on:
   workflow_dispatch:
+  push:
+    branches: [feat/obscura-rust-android-agent]
+    paths:
+      - 'rust/etuza_obscura/**'
+      - 'lib/**'
+      - 'pubspec.yaml'
+      - 'scripts/prepare_obscura_android.sh'
+      - 'scripts/obscura_android_tls_align.S'
+      - '.github/workflows/obscura-android.yml'
   pull_request:
     paths:
       - 'rust/etuza_obscura/**'
