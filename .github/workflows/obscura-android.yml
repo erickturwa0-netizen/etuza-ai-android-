@@ -1,0 +1,42 @@
+name: Experimental Obscura Android ARM64 build
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'rust/etuza_obscura/**'
+      - 'scripts/prepare_obscura_android.sh'
+      - 'scripts/obscura_android_tls_align.S'
+      - '.github/workflows/obscura-android.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: nttld/setup-ndk@v1
+        id: ndk
+        with:
+          ndk-version: r27c
+      - name: Prepare pinned Obscura Android dependencies
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: bash scripts/prepare_obscura_android.sh
+      - name: Build embedded Obscura shared library
+        run: cargo build --manifest-path rust/etuza_obscura/Cargo.toml --release --target aarch64-linux-android
+      - name: Verify Android ELF loader and TLS alignment
+        run: |
+          BIN=rust/target/aarch64-linux-android/release/libetuza_obscura.so
+          test -s "$BIN"
+          llvm-readelf -lW "$BIN" | tee /tmp/obscura-elf.txt
+          grep -q '/system/bin/linker64' /tmp/obscura-elf.txt
+          grep -Eq 'TLS +.*0x40$' /tmp/obscura-elf.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: obscura-rust-android-arm64-experimental
+          path: rust/target/aarch64-linux-android/release/libetuza_obscura.so
+          if-no-files-found: error
